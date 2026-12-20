@@ -1,0 +1,302 @@
+-- =====================================================================
+-- Drama notes · base de données (Supabase / PostgreSQL)
+-- À coller UNE fois dans Supabase › SQL Editor › New query, puis « Run ».
+-- On peut le relancer sans risque : il ne recrée que ce qui manque.
+--
+-- Principe de sécurité (Row Level Security) :
+--   • tes notes (table notes) ne sont lisibles QUE par toi ;
+--   • ce que tu « mets en commun » (table published) n'est lisible que
+--     par les personnes qui partagent au moins un salon avec toi ;
+--   • un pari n'est lisible que par celle qui parie et celle visée ;
+--   • on rejoint un salon uniquement avec son code d'invitation.
+-- =====================================================================
+
+-- ---------- tables ----------
+create table if not exists public.profiles (
+  id          uuid primary key references auth.users(id) on delete cascade,
+  name        text not null default '' check (char_length(name) <= 40),
+  consent_at  timestamptz,
+  created_at  timestamptz not null default now()
+);
+
+create table if not exists public.salons (
+  id          uuid primary key default gen_random_uuid(),
+  name        text not null check (char_length(name) between 1 and 40),
+  invite_code text not null unique,
+  owner_id    uuid references auth.users(id) on delete set null,
+  created_at  timestamptz not null default now()
+);
+
+create table if not exists public.members (
+  salon_id  uuid not null references public.salons(id) on delete cascade,
+  user_id   uuid not null references auth.users(id) on delete cascade,
+  joined_at timestamptz not null default now(),
+  primary key (salon_id, user_id)
+);
+create index if not exists members_user_idx on public.members(user_id);
+
+-- Tes notes, privées. « drama » garde une copie des infos TMDB (titre, affiche, épisodes…).
+create table if not exists public.notes (
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  tmdb_id    integer not null check (tmdb_id > 0),
+  drama      jsonb not null default '{}'::jsonb check (pg_column_size(drama) < 6000),
+  crit       jsonb not null default '{}'::jsonb check (pg_column_size(crit) < 3000),
+  global     numeric(3,1) check (global between 0 and 10),
+  status     text check (status in ('vu','en_cours','pause','a_voir','abandon')),
+  ep         integer check (ep between 0 and 5000),
+  seen_at    timestamptz,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, tmdb_id)
+);
+
+-- Ce que tu as mis en commun : une copie de tes notes, visible par tes salons.
+create table if not exists public.published (
+  user_id      uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  tmdb_id      integer not null check (tmdb_id > 0),
+  drama        jsonb not null default '{}'::jsonb check (pg_column_size(drama) < 6000),
+  crit         jsonb not null default '{}'::jsonb check (pg_column_size(crit) < 3000),
+  global       numeric(3,1) check (global between 0 and 10),
+  published_at timestamptz not null default now(),
+  primary key (user_id, tmdb_id)
+);
+create index if not exists published_tmdb_idx on public.published(tmdb_id);
+
+-- Paris : « je pense que sa moyenne sera de 7,5 ». Une fois la carte retournée, le pari est figé.
+create table if not exists public.guesses (
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  target_id   uuid not null references auth.users(id) on delete cascade,
+  tmdb_id     integer not null check (tmdb_id > 0),
+  value       numeric(3,1) not null check (value between 0 and 10),
+  revealed_at timestamptz,
+  created_at  timestamptz not null default now(),
+  primary key (user_id, target_id, tmdb_id),
+  check (user_id <> target_id)
+);
+create index if not exists guesses_target_idx on public.guesses(target_id);
+
+-- Réglages personnels : critères en plus, badges gagnés.
+create table if not exists public.user_meta (
+  user_id    uuid primary key default auth.uid() references auth.users(id) on delete cascade,
+  extras     text[] not null default '{}' check (cardinality(extras) <= 30),
+  badges     jsonb not null default '{}'::jsonb check (pg_column_size(badges) < 3000),
+  updated_at timestamptz not null default now()
+);
+
+-- Tentatives pour rejoindre un salon (limite anti-devinette des codes).
+create table if not exists public.join_attempts (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  at      timestamptz not null default now()
+);
+create index if not exists join_attempts_idx on public.join_attempts(user_id, at);
+
+-- ---------- fonctions utilitaires (contournent la RLS de façon contrôlée) ----------
+create or replace function public.my_salon_ids() returns setof uuid
+language sql stable security definer set search_path = public as $$
+  select salon_id from public.members where user_id = auth.uid()
+$$;
+
+create or replace function public.shares_salon(other uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.members a join public.members b on a.salon_id = b.salon_id
+    where a.user_id = auth.uid() and b.user_id = other)
+$$;
+
+-- ---------- RLS ----------
+alter table public.profiles      enable row level security;
+alter table public.salons        enable row level security;
+alter table public.members       enable row level security;
+alter table public.notes         enable row level security;
+alter table public.published     enable row level security;
+alter table public.guesses       enable row level security;
+alter table public.user_meta     enable row level security;
+alter table public.join_attempts enable row level security;   -- aucune règle : personne n'y accède directement
+
+drop policy if exists profiles_read on public.profiles;
+create policy profiles_read on public.profiles for select to authenticated
+  using (id = auth.uid() or public.shares_salon(id));
+drop policy if exists profiles_write on public.profiles;
+create policy profiles_write on public.profiles for update to authenticated
+  using (id = auth.uid()) with check (id = auth.uid());
+drop policy if exists profiles_insert on public.profiles;
+create policy profiles_insert on public.profiles for insert to authenticated
+  with check (id = auth.uid());
+
+drop policy if exists salons_read on public.salons;
+create policy salons_read on public.salons for select to authenticated
+  using (id in (select public.my_salon_ids()));
+drop policy if exists salons_rename on public.salons;
+create policy salons_rename on public.salons for update to authenticated
+  using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
+drop policy if exists members_read on public.members;
+create policy members_read on public.members for select to authenticated
+  using (salon_id in (select public.my_salon_ids()));
+drop policy if exists members_leave on public.members;
+create policy members_leave on public.members for delete to authenticated
+  using (user_id = auth.uid());
+
+drop policy if exists notes_own on public.notes;
+create policy notes_own on public.notes for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists published_read on public.published;
+create policy published_read on public.published for select to authenticated
+  using (user_id = auth.uid() or public.shares_salon(user_id));
+drop policy if exists published_write on public.published;
+create policy published_write on public.published for insert to authenticated
+  with check (user_id = auth.uid());
+drop policy if exists published_update on public.published;
+create policy published_update on public.published for update to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists published_delete on public.published;
+create policy published_delete on public.published for delete to authenticated
+  using (user_id = auth.uid());
+
+drop policy if exists guesses_read on public.guesses;
+create policy guesses_read on public.guesses for select to authenticated
+  using (user_id = auth.uid() or target_id = auth.uid());
+drop policy if exists guesses_insert on public.guesses;
+create policy guesses_insert on public.guesses for insert to authenticated
+  with check (user_id = auth.uid() and public.shares_salon(target_id));
+drop policy if exists guesses_update on public.guesses;
+create policy guesses_update on public.guesses for update to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists guesses_delete on public.guesses;
+create policy guesses_delete on public.guesses for delete to authenticated
+  using (user_id = auth.uid() and revealed_at is null);
+
+drop policy if exists meta_own on public.user_meta;
+create policy meta_own on public.user_meta for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- ---------- déclencheurs ----------
+-- Un profil vide est créé à l'inscription.
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles(id) values (new.id) on conflict do nothing;
+  insert into public.user_meta(user_id) values (new.id) on conflict do nothing;
+  return new;
+end $$;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- Un pari retourné ne change plus, et une carte retournée ne se « dé-retourne » pas.
+create or replace function public.guard_guess() returns trigger
+language plpgsql as $$
+begin
+  if old.revealed_at is not null then
+    if new.value <> old.value or new.revealed_at is distinct from old.revealed_at then
+      raise exception 'Ce pari est déjà révélé : il ne peut plus changer.';
+    end if;
+  end if;
+  if new.target_id <> old.target_id or new.tmdb_id <> old.tmdb_id then
+    raise exception 'Pari invalide.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists guesses_guard on public.guesses;
+create trigger guesses_guard before update on public.guesses
+  for each row execute function public.guard_guess();
+
+-- Horodatage des modifications.
+create or replace function public.touch() returns trigger language plpgsql as $$
+begin new.updated_at := now(); return new; end $$;
+drop trigger if exists notes_touch on public.notes;
+create trigger notes_touch before update on public.notes for each row execute function public.touch();
+drop trigger if exists meta_touch on public.user_meta;
+create trigger meta_touch before update on public.user_meta for each row execute function public.touch();
+
+-- Quand la dernière personne quitte un salon, il disparaît ; si la créatrice part, une autre membre en hérite.
+create or replace function public.after_leave() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare nxt uuid;
+begin
+  select user_id into nxt from public.members where salon_id = old.salon_id order by joined_at limit 1;
+  if nxt is null then
+    delete from public.salons where id = old.salon_id;
+  else
+    update public.salons set owner_id = nxt where id = old.salon_id and (owner_id = old.user_id or owner_id is null);
+  end if;
+  return old;
+end $$;
+drop trigger if exists members_after_leave on public.members;
+create trigger members_after_leave after delete on public.members
+  for each row execute function public.after_leave();
+
+-- ---------- actions (appelées par l'appli) ----------
+create or replace function public.new_invite_code() returns text
+language plpgsql volatile set search_path = public as $$
+declare a text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; c text; i int;
+begin
+  loop
+    c := '';
+    for i in 1..7 loop c := c || substr(a, 1 + floor(random() * length(a))::int, 1); end loop;
+    exit when not exists (select 1 from public.salons where invite_code = c);
+  end loop;
+  return c;
+end $$;
+
+create or replace function public.create_salon(p_name text) returns public.salons
+language plpgsql security definer set search_path = public as $$
+declare s public.salons;
+begin
+  if auth.uid() is null then raise exception 'Connexion requise.'; end if;
+  if (select count(*) from public.members where user_id = auth.uid()) >= 20 then
+    raise exception 'Tu fais déjà partie de 20 salons.';
+  end if;
+  insert into public.salons(name, invite_code, owner_id)
+    values (left(coalesce(nullif(trim(p_name), ''), 'Mon salon'), 40), public.new_invite_code(), auth.uid())
+    returning * into s;
+  insert into public.members(salon_id, user_id) values (s.id, auth.uid());
+  return s;
+end $$;
+
+drop function if exists public.join_salon(text);
+create or replace function public.join_salon(p_code text) returns public.salons
+language plpgsql security definer set search_path = public as $$
+declare s public.salons;
+begin
+  if auth.uid() is null then raise exception 'Connexion requise.'; end if;
+  if (select count(*) from public.join_attempts where user_id = auth.uid() and at > now() - interval '1 hour') >= 15 then
+    raise exception 'Trop d''essais : réessaie dans une heure.';
+  end if;
+  insert into public.join_attempts(user_id) values (auth.uid());
+  select * into s from public.salons where invite_code = upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+  -- Code inconnu : on renvoie « rien » au lieu d'une erreur, pour que la tentative reste comptée.
+  if s.id is null then return null; end if;
+  if exists (select 1 from public.members where salon_id = s.id and user_id = auth.uid()) then return s; end if;
+  if (select count(*) from public.members where salon_id = s.id) >= 20 then raise exception 'Ce salon est complet (20 personnes).'; end if;
+  if (select count(*) from public.members where user_id = auth.uid()) >= 20 then raise exception 'Tu fais déjà partie de 20 salons.'; end if;
+  insert into public.members(salon_id, user_id) values (s.id, auth.uid());
+  return s;
+end $$;
+
+create or replace function public.renew_invite_code(p_salon uuid) returns text
+language plpgsql security definer set search_path = public as $$
+declare c text;
+begin
+  if not exists (select 1 from public.salons where id = p_salon and owner_id = auth.uid()) then
+    raise exception 'Seule la créatrice du salon peut changer le code.';
+  end if;
+  c := public.new_invite_code();
+  update public.salons set invite_code = c where id = p_salon;
+  return c;
+end $$;
+
+-- Droit à l'effacement (RGPD) : supprime le compte et TOUTES ses données (les tables suivent en cascade).
+create or replace function public.delete_my_account() returns void
+language plpgsql security definer set search_path = public, auth as $$
+begin
+  if auth.uid() is null then raise exception 'Connexion requise.'; end if;
+  delete from auth.users where id = auth.uid();
+end $$;
+
+-- Qui peut appeler quoi.
+revoke all on function public.my_salon_ids(), public.shares_salon(uuid), public.new_invite_code(),
+  public.create_salon(text), public.join_salon(text), public.renew_invite_code(uuid), public.delete_my_account() from public, anon;
+grant execute on function public.my_salon_ids(), public.shares_salon(uuid),
+  public.create_salon(text), public.join_salon(text), public.renew_invite_code(uuid), public.delete_my_account() to authenticated;
+revoke all on public.join_attempts from anon, authenticated;

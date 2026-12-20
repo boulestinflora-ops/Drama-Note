@@ -138,8 +138,8 @@ dialog::backdrop{background:#1c0b10aa}
 #landing #loginMsg.bad{color:#fff;background:#0005;padding:4px 10px;border-radius:8px;font-weight:700}
 #recDlg form{margin-top:8px}#recDlg label{font-weight:800;display:block;margin-bottom:6px}
 #recDlg .lrow input{border:2px solid var(--line);background:var(--bg);color:var(--ink)}
-#landing .wrap{max-width:1160px;margin:0 auto;padding:0 32px;box-sizing:border-box}
-#landing .split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:72px;align-items:center}
+#landing .wrap{max-width:1080px;margin:0 auto;padding:0 32px;box-sizing:border-box}
+#landing .split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:56px;align-items:center}
 #landing .faq{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
 .wm{animation:drift 18s ease-in-out infinite alternate}
 @keyframes drift{from{transform:translateX(0)}to{transform:translateX(-160px)}}

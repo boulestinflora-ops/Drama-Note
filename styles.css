@@ -3,7 +3,7 @@
 @font-face{font-family:"Gothic A1";src:url(/fonts/gothic-a1-400.woff2) format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:"Gothic A1";src:url(/fonts/gothic-a1-700.woff2) format("woff2");font-weight:700;font-display:swap}
 @font-face{font-family:"Gothic A1";src:url(/fonts/gothic-a1-800.woff2) format("woff2");font-weight:800;font-display:swap}
-:root{color-scheme:light dark;--bg:light-dark(#fbf6f7,#14070b);--card:light-dark(#fff,#22101a);--ink:light-dark(#1c0b10,#ffeef2);--mute:light-dark(#7a5a63,#c9a4ae);--red:light-dark(#b83a51,#e07a8c);--deep:light-dark(#7e2a3c,#5a2532);--jade:light-dark(#2f7f6f,#8fd3c2);--gold:#f2c45a;--golddk:light-dark(#8a6a1f,#f2c45a);--line:light-dark(#f1d5db,#3a1c26);--r:18px;--tabs:64px}
+:root{color-scheme:light dark;--bg:light-dark(#fbf6f7,#14070b);--card:light-dark(#fff,#22101a);--ink:light-dark(#1c0b10,#ffeef2);--mute:light-dark(#7a5a63,#c9a4ae);--red:light-dark(#d4224c,#f06684);--deep:light-dark(#8f1636,#5c1024);--jade:light-dark(#2f7f6f,#8fd3c2);--gold:#f2c45a;--golddk:light-dark(#8a6a1f,#f2c45a);--line:light-dark(#f1d5db,#3a1c26);--r:18px;--tabs:64px}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 "Gothic A1",system-ui,sans-serif}
@@ -24,7 +24,7 @@ button,input,select{font:inherit;color:inherit}
 .card{background:var(--card);border-radius:var(--r);padding:16px;margin:0 0 14px}
 /* ----- accueil public ----- */
 .landing{max-width:980px;margin:0 auto;padding:0 0 30px}
-.hero{background:linear-gradient(135deg,#b83a51,#7e2a3c);color:#fff;padding:48px 22px 36px;border-radius:0 0 28px 28px}
+.hero{background:linear-gradient(135deg,#d4224c,#8f1636);color:#fff;padding:48px 22px 36px;border-radius:0 0 28px 28px}
 .hero .brand{color:#ffd6de}.hero h1{font-size:clamp(34px,7vw,58px);max-width:15ch}.lead{max-width:56ch;font-size:18px;color:#ffe6eb}
 .brand{font-weight:800;letter-spacing:1px;text-transform:uppercase;font-size:13px;margin:0 0 8px}
 .login{margin:22px 0 0;max-width:560px}.login label{font-weight:800;display:block;margin-bottom:6px}
@@ -50,7 +50,7 @@ h2.vt{font-size:30px;margin:4px 0 12px}
 .seg{display:inline-flex;background:var(--card);border-radius:999px;padding:4px;gap:4px;margin:0 0 14px}
 .seg button{border:0;background:none;border-radius:999px;padding:8px 14px;min-height:40px;font-weight:700;color:var(--mute);cursor:pointer}.seg button[aria-pressed=true]{background:var(--red);color:#fff}
 /* affiches */
-.poster{position:relative;display:block;aspect-ratio:2/3;border-radius:10px;overflow:hidden;background:linear-gradient(160deg,var(--c1,#b83a51),var(--c2,#7e2a3c));color:#fff;flex:none}
+.poster{position:relative;display:block;aspect-ratio:2/3;border-radius:10px;overflow:hidden;background:linear-gradient(160deg,var(--c1,#d4224c),var(--c2,#8f1636));color:#fff;flex:none}
 .poster img{width:100%;height:100%;object-fit:cover;display:block}
 .poster b{position:absolute;inset:auto 6px 6px;font:800 12px/1.15 "Gothic A1",sans-serif;text-shadow:0 1px 3px #0008}
 /* listes */
@@ -116,7 +116,7 @@ dialog::backdrop{background:#1c0b10aa}
 .xtr input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--red)}.xtr small{grid-column:2;color:var(--mute)}
 .tmdb{display:flex;gap:12px;align-items:center}.tmdb img{width:110px;height:auto}
 /* premier lancement */
-.onboard{min-height:100dvh;display:grid;place-content:center;grid-template-columns:min(460px,100%);gap:14px;padding:20px;background:linear-gradient(135deg,#b83a51,#7e2a3c)}
+.onboard{min-height:100dvh;display:grid;place-content:center;grid-template-columns:min(460px,100%);gap:14px;padding:20px;background:linear-gradient(135deg,#d4224c,#8f1636)}
 .onboard .card{max-width:460px;width:100%}.onboard label.ok{display:flex;gap:10px;align-items:flex-start;margin:10px 0}.onboard label.ok input{width:22px;height:22px;flex:none;accent-color:var(--red)}
 /* message */
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--tabs) + 18px + env(safe-area-inset-bottom));z-index:50;display:flex;gap:12px;align-items:center;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 16px;max-width:calc(100% - 24px);box-shadow:0 8px 24px #0004}
@@ -168,7 +168,8 @@ dialog::backdrop{background:#1c0b10aa}
 @media (min-width:860px){#landing{padding:40px 0 !important}#landing > section{margin:0 auto 36px;max-width:1200px;width:calc(100% - 80px);border-radius:40px}}
 
 /* Même direction que la page d'accueil : en-tête en carte arrondie, ombres douces */
-.top{margin:10px 10px 0;border-radius:24px;box-shadow:0 8px 24px rgba(126,42,60,.12)}
+.top{margin:10px 10px 0;border-radius:24px;box-shadow:0 8px 24px rgba(143,22,54,.12)}
 @media (min-width:900px){.top{max-width:1100px;margin:16px auto 0;width:calc(100% - 40px);border-radius:30px}}
-.item,.card,.empty,.cardgame{box-shadow:0 6px 18px rgba(126,42,60,.06)}
-.tabs{border-top:0;box-shadow:0 -6px 20px rgba(126,42,60,.08)}
+.item,.card,.empty,.cardgame{box-shadow:0 6px 18px rgba(143,22,54,.06)}
+.tabs{border-top:0;box-shadow:0 -6px 20px rgba(143,22,54,.08)}
+#addBtn{white-space:nowrap}

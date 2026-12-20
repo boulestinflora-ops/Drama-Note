@@ -73,8 +73,20 @@ async function refresh() {
 // ---------- navigation ----------
 const VIEWS = ["classement", "liste", "ensemble", "plus"];
 function view() { const h = location.hash.slice(1); return VIEWS.includes(h) ? h : "classement"; }
+// Connectée, on peut revoir la page d'accueil (#accueil) : ses boutons ramènent alors à l'appli.
+function landingMode(on) {
+  $("landing").hidden = !on; $("app").hidden = on;
+  const go = "Ouvrir mon appli";
+  $("startBtn").textContent = on ? go : "Commencer, c'est gratuit";
+  document.querySelectorAll(".js-start").forEach(b => (b.textContent = on ? go : "Commencer, c'est gratuit"));
+  $("recOpen").hidden = on;
+  if (on) { $("loginMsg").textContent = `Tu es connectée, ${firstName(S.profile?.name)}.`; $("loginMsg").className = ""; }
+  else if (/^Tu es connectée/.test($("loginMsg").textContent)) $("loginMsg").textContent = "Ni e-mail ni mot de passe. Ton prénom suffit.";
+}
 function render() {
   if (!S.loaded) return;
+  if (location.hash === "#accueil") { landingMode(true); return; }
+  landingMode(false);
   const v = view();
   for (const x of VIEWS) $("v-" + x).hidden = x !== v;
   document.querySelectorAll(".tabs a").forEach(a => { if (a.dataset.tab === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
@@ -325,7 +337,7 @@ function renderPlus() {
   h += `<div class="card"><h3>Critères en plus</h3><p class="hint">Les dix critères de base sont toujours là. Coche ceux que tu veux noter en plus.</p><div class="xtr">${EXTRA.map(([k, l, d]) => `<label><input type="checkbox" data-extra="${k}" ${ex.includes(k) ? "checked" : ""}><b>${esc(l)}</b><small>${esc(d)}</small></label>`).join("")}</div></div>`;
   h += `<div class="card"><h3>Ma clé de récupération</h3><p class="hint">C'est elle qui permet de retrouver ton compte sur un autre appareil. Perdue ? Crée-en une nouvelle : l'ancienne ne marchera plus.</p><button type="button" class="btn small gold" data-newkey>Créer une nouvelle clé</button></div>`;
   h += `<div class="card"><h3>Mes données</h3><p class="hint">Tes notes t'appartiennent : télécharge-les quand tu veux, ou supprime tout ton compte.</p><div class="row"><button type="button" class="btn small ghost" data-export>Télécharger mes données</button><button type="button" class="btn small ghost" data-logout>Quitter ce compte sur cet appareil</button></div><div class="row" style="margin-top:10px"><button type="button" class="btn link" data-delacc>Supprimer mon compte</button></div></div>`;
-  h += `<div class="card"><h3>À propos</h3><div class="tmdb"><img src="/icons/tmdb.svg" alt="TMDB" data-tmdblogo><p class="hint">This product uses the TMDB API but is not endorsed or certified by TMDB. Titres, affiches, épisodes et plateformes viennent de The Movie Database.</p></div><p class="hint"><a href="/confidentialite.html">Confidentialité</a> · <a href="/mentions-legales.html">Mentions légales</a></p></div></div>`;
+  h += `<div class="card"><h3>À propos</h3><p><a href="#accueil">Voir la page d'accueil</a></p><div class="tmdb"><img src="/icons/tmdb.svg" alt="TMDB" data-tmdblogo><p class="hint">This product uses the TMDB API but is not endorsed or certified by TMDB. Titres, affiches, épisodes et plateformes viennent de The Movie Database.</p></div><p class="hint"><a href="/confidentialite.html">Confidentialité</a> · <a href="/mentions-legales.html">Mentions légales</a></p></div></div>`;
   $("v-plus").innerHTML = h;
   const lg = document.querySelector("[data-tmdblogo]"); if (lg) lg.addEventListener("error", () => lg.remove());
 }
@@ -431,6 +443,7 @@ $("recOpen").addEventListener("click", () => { $("recMsg").className = "hint"; $
 })();
 let busy = false;   // pendant une création ou une récupération de compte, on ne réagit pas aux changements de session
 $("startBtn").addEventListener("click", async () => {
+  if (S.user && S.loaded) { location.hash = "classement"; return; }
   const b = $("startBtn"), m = $("loginMsg"); b.disabled = true; m.textContent = "Création de ton compte…"; m.className = "hint";
   busy = true;
   try { await API.start(); busy = false; await onUser(await API.user(), true); }

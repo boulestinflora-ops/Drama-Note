@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Drama notes · Note tes K-dramas et compare avec tes amies</title>
+<meta name="description" content="Drama notes : note tes K-dramas critère par critère, suis tes épisodes et compare tes notes avec tes amies. Notes secrètes, paris sur la note de l'autre, classement commun. Gratuit.">
+<meta name="theme-color" content="#d0103a">
+<link rel="canonical" href="/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Drama notes · Note tes K-dramas à deux">
+<meta property="og:description" content="Note en secret, parie sur la note de ton amie, retourne la carte. Le classement de K-dramas à partager.">
+<meta property="og:image" content="/icons/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Aller au contenu</a>
+
+<!-- Page d'accueil publique : visible sans JavaScript et lue par les moteurs de recherche. -->
+<main id="landing" class="landing">
+  <header class="hero">
+    <p class="brand">Drama notes</p>
+    <h1>Tes K-dramas, notés en secret, révélés à deux.</h1>
+    <p class="lead">Note chaque drama critère par critère, suis tes épisodes, puis compare avec tes amies : chacune parie sur la note de l'autre avant de retourner la carte.</p>
+    <form id="loginForm" class="login" novalidate>
+      <label for="email">Ton adresse e-mail</label>
+      <div class="lrow"><input id="email" type="email" autocomplete="email" inputmode="email" placeholder="prenom@exemple.fr" required><button class="btn gold" type="submit">Recevoir mon lien</button></div>
+      <p class="hint" id="loginMsg" role="status">Pas de mot de passe : on t'envoie un lien de connexion.</p>
+    </form>
+    <p class="demo"><a href="/?demo=1">Essayer sans compte</a> (démo, rien n'est envoyé)</p>
+  </header>
+  <section class="feats" aria-label="Ce que fait l'appli">
+    <article><h2>Noter vraiment</h2><p>Perso féminin, masculin, romance, alchimie, fin… et les critères que tu ajoutes. La moyenne se calcule toute seule.</p></article>
+    <article><h2>Jouer à deux</h2><p>Tes notes restent secrètes. Pour chaque drama vu par vous deux, parie sur sa moyenne, retourne la carte, marque des points.</p></article>
+    <article><h2>Un classement commun</h2><p>Crée un salon, invite tes amies avec un lien, et découvrez votre top des dramas, avec votre taux d'accord.</p></article>
+    <article><h2>Toutes les séries</h2><p>Recherche n'importe quel drama : affiche, nombre d'épisodes et plateformes en France s'ajoutent automatiquement.</p></article>
+  </section>
+  <footer class="foot"><a href="/confidentialite.html">Confidentialité</a> · <a href="/mentions-legales.html">Mentions légales</a> · Données de séries : TMDB</footer>
+</main>
+
+<div id="app" hidden>
+  <header class="top">
+    <div class="tl"><p class="brand">Drama notes</p><button type="button" class="salonpick" id="salonPick" hidden></button></div>
+    <button type="button" class="btn gold small" id="addBtn">+ Ajouter</button>
+  </header>
+  <div class="netbar" id="netbar" hidden role="status"></div>
+  <main id="main" tabindex="-1">
+    <section class="view" id="v-classement" hidden></section>
+    <section class="view" id="v-liste" hidden></section>
+    <section class="view" id="v-ensemble" hidden></section>
+    <section class="view" id="v-plus" hidden></section>
+  </main>
+  <nav class="tabs" aria-label="Sections">
+    <a href="#classement" data-tab="classement"><span aria-hidden="true">🏆</span>Classement</a>
+    <a href="#liste" data-tab="liste"><span aria-hidden="true">📺</span>Ma liste</a>
+    <a href="#ensemble" data-tab="ensemble"><span aria-hidden="true">🃏</span>Ensemble</a>
+    <a href="#plus" data-tab="plus"><span aria-hidden="true">⚙️</span>Plus</a>
+  </nav>
+</div>
+
+<div id="onboard" class="onboard" hidden></div>
+
+<dialog id="fiche" aria-labelledby="fT"></dialog>
+<dialog id="addDlg" aria-labelledby="aT">
+  <div class="dhead"><h2 id="aT">Ajouter un drama</h2><button type="button" class="x" data-close aria-label="Fermer">✕</button></div>
+  <input id="aQ" type="search" placeholder="Titre du drama (français ou original)" autocomplete="off" aria-label="Rechercher un drama">
+  <p class="hint" id="aMsg" role="status"></p>
+  <ul class="results" id="aRes"></ul>
+  <p class="tmdbnote">Recherche fournie par TMDB.</p>
+</dialog>
+<dialog id="askDlg" aria-labelledby="askT"><h2 id="askT"></h2><p id="askP"></p><div class="row end"><button type="button" class="btn ghost" id="askNo">Annuler</button><button type="button" class="btn" id="askYes">Confirmer</button></div></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toastMsg"></span><button type="button" id="toastAct" hidden></button></div>
+
+<script src="/js/config.js"></script>
+<script src="/js/calculs.js"></script>
+<script src="/js/boot.js"></script>
+</body>
+</html>

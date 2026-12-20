@@ -415,6 +415,20 @@ $("salonPick").addEventListener("click", async () => {
 });
 
 // ---------- connexion et premier lancement ----------
+// Page d'accueil : second bouton « Commencer », ouverture de la récupération, score du duo qui défile.
+document.querySelectorAll(".js-start").forEach(b => b.addEventListener("click", () => $("startBtn").click()));
+$("recOpen").addEventListener("click", () => { $("recMsg").className = "hint"; $("recDlg").showModal(); $("recKey").focus(); });
+(function duoCount() {
+  const a = $("duoA"), b = $("duoB"); if (!a || !("IntersectionObserver" in window)) return;
+  if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  a.textContent = b.textContent = "0";
+  const io = new IntersectionObserver(es => {
+    if (!es.some(e => e.isIntersecting)) return; io.disconnect();
+    const t0 = performance.now(), run = t => { const k = Math.min(1, (t - t0) / 1600), e = 1 - Math.pow(1 - k, 3); a.textContent = Math.round(142 * e); b.textContent = Math.round(128 * e); if (k < 1) requestAnimationFrame(run); };
+    requestAnimationFrame(run);
+  }, { threshold: .5 });
+  io.observe(a);
+})();
 let busy = false;   // pendant une création ou une récupération de compte, on ne réagit pas aux changements de session
 $("startBtn").addEventListener("click", async () => {
   const b = $("startBtn"), m = $("loginMsg"); b.disabled = true; m.textContent = "Création de ton compte…"; m.className = "hint";
@@ -429,7 +443,7 @@ async function recoverFrom(e, inp, msg) {
   if (k.replace(/[^A-Za-z0-9]/g, "").length !== 16) { m.textContent = "Une clé fait 16 lettres et chiffres, par exemple K7PQ-2MXA-9RTB-HW4C."; m.className = "hint bad"; return; }
   const b = e.target.querySelector("button"); b.disabled = true; m.textContent = "Recherche de ton compte…"; m.className = "hint";
   busy = true;
-  try { await API.recover(k); busy = false; store.set("dn-recovered", "1"); await onUser(await API.user(), true); }
+  try { await API.recover(k); busy = false; store.set("dn-recovered", "1"); if ($("recDlg").open) $("recDlg").close(); await onUser(await API.user(), true); }
   catch (err) { busy = false; m.textContent = err.message; m.className = "hint bad"; }
   b.disabled = false;
 }

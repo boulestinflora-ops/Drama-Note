@@ -82,7 +82,7 @@ async def main():
         await pg.click("[data-logout]");await pg.click("#askYes");await pg.wait_for_timeout(500)
         ok(await pg.is_visible("#landing"),"quitter le compte : retour à l'accueil")
         await pg.evaluate("localStorage.setItem('dn-demo-as','u-autre')");await pg.goto(U+"/?demo=1");await pg.wait_for_timeout(500)
-        await pg.click(".rec summary");await pg.fill("#recKey","AAAA-BBBB-CCCC-DDDD");await pg.click("#recForm button");await pg.wait_for_timeout(500)
+        await pg.click("#recOpen");await pg.fill("#recKey","AAAA-BBBB-CCCC-DDDD");await pg.click("#recForm button");await pg.wait_for_timeout(500)
         ok("aucun compte" in await pg.text_content("#recMsg"),"mauvaise clé refusée")
         await pg.goto(U+"/?demo=1");await pg.wait_for_timeout(600)
         ok(await pg.is_visible("#obRec"),"après un essai raté, la récupération reste proposée")

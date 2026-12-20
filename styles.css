@@ -173,3 +173,8 @@ dialog::backdrop{background:#1c0b10aa}
 .item,.card,.empty,.cardgame{box-shadow:0 6px 18px rgba(143,22,54,.06)}
 .tabs{border-top:0;box-shadow:0 -6px 20px rgba(143,22,54,.08)}
 #addBtn{white-space:nowrap}
+/* Appli : même liseré blanc que la page d'accueil (contenu, en-tête et onglets en cartes arrondies) */
+@media (prefers-color-scheme:light){body{background:#fff}}
+#app #main{background:light-dark(#fbf1f3,#1b0b12);border-radius:24px;margin:10px 10px calc(var(--tabs) + 30px + env(safe-area-inset-bottom));padding:16px 14px 24px;box-shadow:0 8px 24px rgba(143,22,54,.06)}
+#app .tabs{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));border-radius:22px;overflow:hidden;padding-bottom:0}
+@media (min-width:900px){#app #main{max-width:1100px;margin:16px auto 40px;width:calc(100% - 40px);padding:24px 28px 32px;border-radius:30px}#app .tabs{left:auto;right:auto;bottom:auto;max-width:1100px;width:calc(100% - 40px);margin:16px auto 0;border-radius:22px;background:var(--card)}}

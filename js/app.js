@@ -48,7 +48,7 @@ function ask(title, text, yes = "Confirmer") {
   });
 }
 function hash(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); }
-const PAL = [["#d0103a", "#5c0a1d"], ["#5e35b1", "#1a0b3d"], ["#0b7d69", "#053329"], ["#e0610e", "#5c1d00"], ["#1e88e5", "#0b2a4d"], ["#8e24aa", "#2e0738"], ["#b88600", "#4a3300"]];
+const PAL = [["#c9455c", "#7e2a3c"], ["#4fa392", "#2a5f55"], ["#dc7b92", "#a3344a"], ["#2f7f6f", "#1f4c44"], ["#e8a0b0", "#b83a51"], ["#3a8f7e", "#2a5249"], ["#a3344a", "#5a2532"]];
 function poster(d, size = "w185") {
   const [a, b] = PAL[hash(d?.title || "") % PAL.length];
   return `<span class="poster" style="--c1:${a};--c2:${b}">${d?.poster ? `<img src="https://image.tmdb.org/t/p/${size}${esc(d.poster)}" alt="" loading="lazy">` : `<b>${esc(d?.title || "")}</b>`}</span>`;

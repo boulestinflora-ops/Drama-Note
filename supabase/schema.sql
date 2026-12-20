@@ -11,6 +11,9 @@
 --   • on rejoint un salon uniquement avec son code d'invitation.
 -- =====================================================================
 
+-- Outils de chiffrement (déjà présents sur Supabase, dans le schéma « extensions »).
+create extension if not exists pgcrypto with schema extensions;
+
 -- ---------- tables ----------
 create table if not exists public.profiles (
   id          uuid primary key references auth.users(id) on delete cascade,
@@ -89,6 +92,17 @@ create table if not exists public.join_attempts (
 );
 create index if not exists join_attempts_idx on public.join_attempts(user_id, at);
 
+-- Clés de récupération : seule une empreinte (SHA-256) est gardée, jamais la clé elle-même.
+create table if not exists public.recovery_keys (
+  user_id    uuid primary key references auth.users(id) on delete cascade,
+  key_hash   text not null unique,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.recover_attempts (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  at      timestamptz not null default now()
+);
+
 -- ---------- fonctions utilitaires (contournent la RLS de façon contrôlée) ----------
 create or replace function public.my_salon_ids() returns setof uuid
 language sql stable security definer set search_path = public as $$
@@ -111,6 +125,8 @@ alter table public.published     enable row level security;
 alter table public.guesses       enable row level security;
 alter table public.user_meta     enable row level security;
 alter table public.join_attempts enable row level security;   -- aucune règle : personne n'y accède directement
+alter table public.recovery_keys    enable row level security;   -- idem
+alter table public.recover_attempts enable row level security;   -- idem
 
 drop policy if exists profiles_read on public.profiles;
 create policy profiles_read on public.profiles for select to authenticated
@@ -192,6 +208,7 @@ begin
       raise exception 'Ce pari est déjà révélé : il ne peut plus changer.';
     end if;
   end if;
+  if current_setting('dn.transfer', true) = 'on' and current_user not in ('authenticated', 'anon') then return new; end if;   -- transfert de compte (recover_account)
   if new.target_id <> old.target_id or new.tmdb_id <> old.tmdb_id then
     raise exception 'Pari invalide.';
   end if;
@@ -294,9 +311,66 @@ begin
   delete from auth.users where id = auth.uid();
 end $$;
 
+-- ---------- comptes sans e-mail : clé de récupération ----------
+-- Crée (ou remplace) la clé de récupération du compte et la renvoie UNE fois, en clair.
+create or replace function public.new_recovery_key() returns text
+language plpgsql volatile security definer set search_path = public, extensions as $$
+declare a text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; b bytea; k text := ''; i int;
+begin
+  if auth.uid() is null then raise exception 'Connexion requise.'; end if;
+  b := extensions.gen_random_bytes(16);
+  for i in 0..15 loop k := k || substr(a, 1 + (get_byte(b, i) % 31), 1); end loop;
+  insert into public.recovery_keys(user_id, key_hash) values (auth.uid(), encode(extensions.digest(k, 'sha256'), 'hex'))
+    on conflict (user_id) do update set key_hash = excluded.key_hash, created_at = now();
+  return substr(k,1,4) || '-' || substr(k,5,4) || '-' || substr(k,9,4) || '-' || substr(k,13,4);
+end $$;
+
+create or replace function public.has_recovery_key() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.recovery_keys where user_id = auth.uid())
+$$;
+
+-- Sur un nouvel appareil : la personne vient d'ouvrir un compte vide ; avec la bonne clé,
+-- tout l'ancien compte (notes, salons, paris…) lui est transféré, et l'ancien est supprimé.
+-- Renvoie false (sans erreur, pour que l'essai reste compté) si la clé est fausse.
+create or replace function public.recover_account(p_key text) returns boolean
+language plpgsql security definer set search_path = public, auth, extensions as $$
+declare me uuid := auth.uid(); old uuid; k text;
+begin
+  if me is null then raise exception 'Connexion requise.'; end if;
+  if (select count(*) from public.recover_attempts where user_id = me and at > now() - interval '1 hour') >= 10 then
+    raise exception 'Trop d''essais : réessaie dans une heure.';
+  end if;
+  insert into public.recover_attempts(user_id) values (me);
+  k := upper(regexp_replace(coalesce(p_key, ''), '[^A-Za-z0-9]', '', 'g'));
+  select user_id into old from public.recovery_keys where key_hash = encode(extensions.digest(k, 'sha256'), 'hex');
+  if old is null then return false; end if;
+  if old = me then return true; end if;
+  if exists (select 1 from public.notes where user_id = me) or exists (select 1 from public.members where user_id = me) then
+    raise exception 'Ce navigateur a déjà son propre compte avec des notes : la clé ne peut s''utiliser que sur un compte tout neuf.';
+  end if;
+  perform set_config('dn.transfer', 'on', true);
+  delete from public.profiles where id = me;
+  delete from public.user_meta where user_id = me;
+  delete from public.recover_attempts where user_id = me;
+  update public.profiles      set id = me        where id = old;
+  update public.user_meta     set user_id = me   where user_id = old;
+  update public.notes         set user_id = me   where user_id = old;
+  update public.published     set user_id = me   where user_id = old;
+  update public.guesses       set user_id = me   where user_id = old;
+  update public.guesses       set target_id = me where target_id = old;
+  update public.members       set user_id = me   where user_id = old;
+  update public.salons        set owner_id = me  where owner_id = old;
+  update public.recovery_keys set user_id = me   where user_id = old;
+  delete from auth.users where id = old;
+  return true;
+end $$;
+
 -- Qui peut appeler quoi.
 revoke all on function public.my_salon_ids(), public.shares_salon(uuid), public.new_invite_code(),
-  public.create_salon(text), public.join_salon(text), public.renew_invite_code(uuid), public.delete_my_account() from public, anon;
+  public.create_salon(text), public.join_salon(text), public.renew_invite_code(uuid), public.delete_my_account(),
+  public.new_recovery_key(), public.has_recovery_key(), public.recover_account(text) from public, anon;
 grant execute on function public.my_salon_ids(), public.shares_salon(uuid),
-  public.create_salon(text), public.join_salon(text), public.renew_invite_code(uuid), public.delete_my_account() to authenticated;
-revoke all on public.join_attempts from anon, authenticated;
+  public.create_salon(text), public.join_salon(text), public.renew_invite_code(uuid), public.delete_my_account(),
+  public.new_recovery_key(), public.has_recovery_key(), public.recover_account(text) to authenticated;
+revoke all on public.join_attempts, public.recovery_keys, public.recover_attempts from anon, authenticated;

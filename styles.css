@@ -116,10 +116,16 @@ dialog::backdrop{background:#1c0b10aa}
 .xtr input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--red)}.xtr small{grid-column:2;color:var(--mute)}
 .tmdb{display:flex;gap:12px;align-items:center}.tmdb img{width:110px;height:auto}
 /* premier lancement */
-.onboard{min-height:100dvh;display:grid;place-items:center;padding:20px;background:linear-gradient(135deg,#d0103a,#5c0a1d)}
+.onboard{min-height:100dvh;display:grid;place-content:center;grid-template-columns:min(460px,100%);gap:14px;padding:20px;background:linear-gradient(135deg,#d0103a,#5c0a1d)}
 .onboard .card{max-width:460px;width:100%}.onboard label.ok{display:flex;gap:10px;align-items:flex-start;margin:10px 0}.onboard label.ok input{width:22px;height:22px;flex:none;accent-color:var(--red)}
 /* message */
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--tabs) + 18px + env(safe-area-inset-bottom));z-index:50;display:flex;gap:12px;align-items:center;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 16px;max-width:calc(100% - 24px);box-shadow:0 8px 24px #0004}
 .toast button{border:0;background:none;color:var(--gold);font-weight:800;min-height:40px;cursor:pointer}
 @media (prefers-reduced-motion:no-preference){.view{animation:fade .18s ease}@keyframes fade{from{opacity:.4}to{opacity:1}}}
 .field .row{flex-wrap:nowrap}.field .row input{min-width:0;width:100%}
+.btn.big{font-size:18px;padding:14px 26px;min-height:52px}
+.btn.ghost.light{color:#fff;box-shadow:inset 0 0 0 2px #ffffff88}
+.rec{margin:14px 0 0}.rec summary{cursor:pointer;font-weight:800;color:#fff;min-height:44px;display:flex;align-items:center}
+.rec form{margin-top:8px}.rec label{font-weight:700;display:block;margin-bottom:6px}
+.keybox{font:400 clamp(17px,5.4vw,26px)/1.2 "Black Han Sans",monospace;letter-spacing:1px;white-space:nowrap;text-align:center;background:var(--bg);border:2px dashed var(--red);border-radius:14px;padding:16px 8px;margin:12px 0;color:var(--red);user-select:all;word-break:break-all}
+.onboard details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}

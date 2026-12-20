@@ -323,7 +323,8 @@ function renderPlus() {
     <form class="field" id="joinF"><label for="jCode">Rejoindre avec un code</label><div class="row"><input id="jCode" maxlength="12" placeholder="Ex. : K7PQ2MX" autocapitalize="characters" style="flex:1;text-transform:uppercase"><button class="btn small">Rejoindre</button></div></form></div>`;
   h += `<div class="card"><h3>Mon prénom</h3><form class="field" id="nameF"><label for="pName">Ce que voient les personnes de tes salons</label><div class="row"><input id="pName" maxlength="40" value="${esc(S.profile?.name)}" style="flex:1" required><button class="btn small">Enregistrer</button></div></form></div>`;
   h += `<div class="card"><h3>Critères en plus</h3><p class="hint">Les dix critères de base sont toujours là. Coche ceux que tu veux noter en plus.</p><div class="xtr">${EXTRA.map(([k, l, d]) => `<label><input type="checkbox" data-extra="${k}" ${ex.includes(k) ? "checked" : ""}><b>${esc(l)}</b><small>${esc(d)}</small></label>`).join("")}</div></div>`;
-  h += `<div class="card"><h3>Mes données</h3><p class="hint">Tes notes t'appartiennent : télécharge-les quand tu veux, ou supprime tout ton compte.</p><div class="row"><button type="button" class="btn small ghost" data-export>Télécharger mes données</button><button type="button" class="btn small ghost" data-logout>Me déconnecter</button></div><div class="row" style="margin-top:10px"><button type="button" class="btn link" data-delacc>Supprimer mon compte</button></div></div>`;
+  h += `<div class="card"><h3>Ma clé de récupération</h3><p class="hint">C'est elle qui permet de retrouver ton compte sur un autre appareil. Perdue ? Crée-en une nouvelle : l'ancienne ne marchera plus.</p><button type="button" class="btn small gold" data-newkey>Créer une nouvelle clé</button></div>`;
+  h += `<div class="card"><h3>Mes données</h3><p class="hint">Tes notes t'appartiennent : télécharge-les quand tu veux, ou supprime tout ton compte.</p><div class="row"><button type="button" class="btn small ghost" data-export>Télécharger mes données</button><button type="button" class="btn small ghost" data-logout>Quitter ce compte sur cet appareil</button></div><div class="row" style="margin-top:10px"><button type="button" class="btn link" data-delacc>Supprimer mon compte</button></div></div>`;
   h += `<div class="card"><h3>À propos</h3><div class="tmdb"><img src="/icons/tmdb.svg" alt="TMDB" data-tmdblogo><p class="hint">This product uses the TMDB API but is not endorsed or certified by TMDB. Titres, affiches, épisodes et plateformes viennent de The Movie Database.</p></div><p class="hint"><a href="/confidentialite.html">Confidentialité</a> · <a href="/mentions-legales.html">Mentions légales</a></p></div></div>`;
   $("v-plus").innerHTML = h;
   const lg = document.querySelector("[data-tmdblogo]"); if (lg) lg.addEventListener("error", () => lg.remove());
@@ -357,7 +358,7 @@ document.addEventListener("change", async e => {
 });
 function exportData() {
   const me = S.user.id;
-  const data = { app: "Drama notes", exporte_le: new Date().toISOString(), compte: { email: S.user.email, prenom: S.profile?.name }, criteres_en_plus: S.meta?.extras || [],
+  const data = { app: "Drama notes", exporte_le: new Date().toISOString(), compte: { prenom: S.profile?.name }, criteres_en_plus: S.meta?.extras || [],
     notes: [...S.notes.values()], mis_en_commun: S.published.filter(p => p.user_id === me), paris: S.guesses.filter(g => g.user_id === me),
     salons: S.salons.map(s => ({ nom: s.name, code: s.invite_code })) };
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
@@ -366,7 +367,7 @@ function exportData() {
 
 // ---------- clics globaux ----------
 document.addEventListener("click", async e => {
-  const t = e.target.closest("[data-open],[data-add],[data-go],[data-ep1],[data-rank],[data-partner],[data-reveal],[data-invite],[data-renew],[data-rename],[data-leave],[data-usesalon],[data-export],[data-logout],[data-delacc],[data-close]");
+  const t = e.target.closest("[data-open],[data-add],[data-go],[data-ep1],[data-rank],[data-partner],[data-reveal],[data-invite],[data-renew],[data-rename],[data-leave],[data-usesalon],[data-export],[data-logout],[data-delacc],[data-newkey],[data-close]");
   if (!t) return;
   const ds = t.dataset;
   if (ds.ep1) { e.stopPropagation(); nextEp(Number(ds.ep1)); return; }
@@ -389,7 +390,15 @@ document.addEventListener("click", async e => {
   if (ds.rename) { const s = S.salons.find(x => x.id === ds.rename); const n = prompt("Nouveau nom du salon", s.name); if (!n || !n.trim()) return; try { await act(() => API.renameSalon(s.id, n.trim().slice(0, 40))); await loadAll(); render(); } catch {} return; }
   if (ds.leave) { const s = S.salons.find(x => x.id === ds.leave); if (!(await ask(`Quitter « ${s.name} » ?`, "Tu ne verras plus ses notes et elles ne verront plus les tiennes. Tes notes restent dans ta liste.", "Quitter"))) return; try { await act(() => API.leaveSalon(s.id)); await loadAll(); render(); toast("Tu as quitté le salon."); } catch {} return; }
   if ("export" in ds) return exportData();
-  if ("logout" in ds) { await API.signOut(); return; }
+  if ("logout" in ds) {
+    if (!(await ask("Quitter ce compte ici ?", "Ton compte n'a pas d'e-mail : pour le retrouver ensuite, il te faudra ta clé de récupération. Sans elle, il sera perdu.", "J'ai ma clé, quitter"))) return;
+    await API.signOut(); return;
+  }
+  if ("newkey" in ds) {
+    if (!(await ask("Créer une nouvelle clé ?", "L'ancienne clé ne marchera plus. La nouvelle s'affichera une seule fois.", "Créer"))) return;
+    try { const k = await act(() => API.newKey(), "Création impossible"); showKey(k, () => { $("app").hidden = false; render(); }); } catch {}
+    return;
+  }
   if ("delacc" in ds) {
     if (!(await ask("Supprimer ton compte ?", "Toutes tes notes, tes paris et ta place dans tes salons seront effacés pour de bon. Pense à télécharger tes données avant.", "Continuer"))) return;
     if (!(await ask("Dernière confirmation", "C'est définitif : on ne pourra rien récupérer.", "Tout supprimer"))) return;
@@ -406,21 +415,40 @@ $("salonPick").addEventListener("click", async () => {
 });
 
 // ---------- connexion et premier lancement ----------
-$("loginForm").addEventListener("submit", async e => {
-  e.preventDefault(); const email = $("email").value.trim(), m = $("loginMsg");
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { m.textContent = "Cette adresse e-mail ne semble pas complète."; m.className = "hint bad"; return; }
-  const b = e.target.querySelector("button"); b.disabled = true; m.textContent = "Envoi…"; m.className = "hint";
-  try { await API.signIn(email); if (!API.demo) { m.textContent = `C'est envoyé ! Ouvre le lien reçu à ${email}, de préférence sur cet appareil. Pense à regarder les indésirables.`; m.className = "hint good"; } }
-  catch (err) { m.textContent = err.message; m.className = "hint bad"; }
+let busy = false;   // pendant une création ou une récupération de compte, on ne réagit pas aux changements de session
+$("startBtn").addEventListener("click", async () => {
+  const b = $("startBtn"), m = $("loginMsg"); b.disabled = true; m.textContent = "Création de ton compte…"; m.className = "hint";
+  busy = true;
+  try { await API.start(); busy = false; await onUser(await API.user(), true); }
+  catch (err) { busy = false; m.textContent = err.message; m.className = "hint bad"; }
   b.disabled = false;
 });
+$("recForm").addEventListener("submit", e => recoverFrom(e, "recKey", "recMsg"));
+async function recoverFrom(e, inp, msg) {
+  e.preventDefault(); const k = $(inp).value.trim(), m = $(msg);
+  if (k.replace(/[^A-Za-z0-9]/g, "").length !== 16) { m.textContent = "Une clé fait 16 lettres et chiffres, par exemple K7PQ-2MXA-9RTB-HW4C."; m.className = "hint bad"; return; }
+  const b = e.target.querySelector("button"); b.disabled = true; m.textContent = "Recherche de ton compte…"; m.className = "hint";
+  busy = true;
+  try { await API.recover(k); busy = false; store.set("dn-recovered", "1"); await onUser(await API.user(), true); }
+  catch (err) { busy = false; m.textContent = err.message; m.className = "hint bad"; }
+  b.disabled = false;
+}
+// Écran de la clé de récupération : affichée une seule fois, à recopier ou télécharger.
+function showKey(key, then) {
+  const o = $("onboard"); o.hidden = false; $("landing").hidden = true; $("app").hidden = true;
+  o.innerHTML = `<div class="card"><h2>Ta clé de récupération</h2><p>Ton compte vit dans ce navigateur. Cette clé est le <b>seul moyen</b> de le retrouver sur un autre téléphone, après avoir vidé ton navigateur, ou depuis l'appli installée sur l'écran d'accueil.</p><div class="keybox" id="keyTxt">${esc(key)}</div><div class="row"><button type="button" class="btn small gold" id="keyCopy">Copier</button><button type="button" class="btn small ghost" id="keyDl">Télécharger</button></div><p class="hint">Garde-la dans tes notes ou en capture d'écran, et ne la donne à personne : elle ouvre ton compte.</p><label class="ok"><input type="checkbox" id="keyOk"><span>Je l'ai mise en lieu sûr.</span></label><p class="hint bad" id="keyMsg" role="status"></p><button type="button" class="btn" id="keyGo" style="width:100%">Continuer</button></div>`;
+  $("keyCopy").onclick = async () => { try { await navigator.clipboard.writeText(key); toast("Clé copiée."); } catch { toast("Sélectionne la clé et copie-la à la main."); } };
+  $("keyDl").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([`Drama notes · clé de récupération\n\n${key}\n\nPour retrouver ton compte : page d'accueil › « J'ai déjà un compte sur un autre appareil ».\nNe la donne à personne.\n`], { type: "text/plain" })); a.download = "drama-notes-cle.txt"; document.body.appendChild(a); a.click(); a.remove(); };
+  $("keyGo").onclick = () => { if (!$("keyOk").checked) { $("keyMsg").textContent = "Coche la case une fois ta clé mise de côté."; return; } o.hidden = true; then(); };
+}
 function showOnboard() {
   const o = $("onboard"); o.hidden = false; $("landing").hidden = true; $("app").hidden = true;
-  o.innerHTML = `<form class="card" id="obF"><h2>Bienvenue !</h2><label for="obName"><b>Ton prénom</b> (c'est ce que verront tes amies)</label><input id="obName" class="search" maxlength="40" value="${esc(S.profile?.name)}" autocomplete="given-name"><label class="ok"><input type="checkbox" id="obOk"><span>J'ai lu la <a href="/confidentialite.html" target="_blank">politique de confidentialité</a> et j'accepte que mes notes soient enregistrées pour faire marcher l'appli.</span></label><p class="hint bad" id="obMsg" role="status"></p><button class="btn" style="width:100%">C'est parti</button></form>`;
+  o.innerHTML = `<form class="card" id="obF"><h2>Bienvenue !</h2><label for="obName"><b>Ton prénom</b> (c'est ce que verront tes amies)</label><input id="obName" class="search" maxlength="40" value="${esc(S.profile?.name)}" autocomplete="given-name"><label class="ok"><input type="checkbox" id="obOk"><span>J'ai lu la <a href="/confidentialite.html" target="_blank">politique de confidentialité</a> et j'accepte que mes notes soient enregistrées pour faire marcher l'appli.</span></label><p class="hint bad" id="obMsg" role="status"></p><button class="btn" style="width:100%">C'est parti</button></form><form class="card" id="obRec" novalidate><details><summary><b>J'ai déjà un compte (clé de récupération)</b></summary><label for="obKey" class="hint">Ta clé, par exemple K7PQ-2MXA-9RTB-HW4C</label><div class="row"><input id="obKey" class="search" style="flex:1;min-width:0;margin:0" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn small">Retrouver</button></div><p class="hint" id="obKeyMsg" role="status"></p></details></form>`;
+  $("obRec").addEventListener("submit", e => recoverFrom(e, "obKey", "obKeyMsg"));
   $("obF").addEventListener("submit", async e => {
     e.preventDefault(); const n = $("obName").value.trim();
     if (!n || !$("obOk").checked) { $("obMsg").textContent = !n ? "Indique ton prénom." : "Coche la case pour continuer."; return; }
-    try { S.profile = await API.saveProfile({ name: n.slice(0, 40), consent_at: new Date().toISOString() }); S.names.set(S.user.id, S.profile.name); o.hidden = true; startApp(); }
+    try { S.profile = await API.saveProfile({ name: n.slice(0, 40), consent_at: new Date().toISOString() }); S.names.set(S.user.id, S.profile.name); const key = await API.newKey(); showKey(key, startApp); }
     catch (err) { $("obMsg").textContent = err.message; }
   });
 }
@@ -430,20 +458,21 @@ async function startApp() {
   if (code) { store.set("dn-pending-code", null); try { await joinCode(code); } catch {} }
   render();
 }
-async function onUser(u) {
-  if (u?.id === S.user?.id && S.loaded) return;
+async function onUser(u, force) {
+  if (busy) return;
+  if (!force && u?.id === S.user?.id && S.loaded) return;
   S.user = u; S.loaded = false;
   if (!u) { $("app").hidden = true; $("onboard").hidden = true; $("landing").hidden = false; return; }
   try { await loadAll(); }
-  catch (e) { $("landing").hidden = false; $("loginMsg").textContent = "Impossible de charger tes données : " + e.message; $("loginMsg").className = "hint bad"; return; }
-  if (!S.profile?.consent_at) showOnboard(); else startApp();
+  catch (e) { $("app").hidden = true; $("onboard").hidden = true; $("landing").hidden = false; $("loginMsg").textContent = "Impossible de charger tes données : " + e.message; $("loginMsg").className = "hint bad"; return; }
+  if (!S.profile?.consent_at) showOnboard(); else { if (store.get("dn-recovered")) { store.set("dn-recovered", null); setTimeout(() => toast(`Bon retour, ${firstName(S.profile.name)} ! Ton compte est retrouvé.`), 300); } startApp(); }
 }
 
 // ---------- démarrage ----------
 (async function boot() {
   const qs = new URLSearchParams(location.search), code = qs.get("invite");
-  if (code) { store.set("dn-pending-code", code.replace(/[^A-Za-z0-9]/g, "").slice(0, 12)); qs.delete("invite"); history.replaceState(null, "", location.pathname + (qs.toString() ? "?" + qs : "") + location.hash); $("loginMsg").textContent = "Tu as été invitée dans un salon : connecte-toi pour le rejoindre."; }
-  if (API.demo) { const bar = document.createElement("div"); bar.className = "demobar"; bar.innerHTML = `Mode démo : tout reste dans ce navigateur. <a href="/" data-quitdemo style="color:inherit">Quitter la démo</a>`; document.body.prepend(bar); bar.querySelector("[data-quitdemo]").onclick = () => { API.__reset(); }; $("loginMsg").textContent = "Démo : n'importe quelle adresse fonctionne, aucun e-mail n'est envoyé."; }
+  if (code) { store.set("dn-pending-code", code.replace(/[^A-Za-z0-9]/g, "").slice(0, 12)); qs.delete("invite"); history.replaceState(null, "", location.pathname + (qs.toString() ? "?" + qs : "") + location.hash); $("loginMsg").textContent = "Tu as été invitée dans un salon : commence (ou retrouve ton compte) pour le rejoindre."; }
+  if (API.demo) { const bar = document.createElement("div"); bar.className = "demobar"; bar.innerHTML = `Mode démo : tout reste dans ce navigateur. <a href="/" data-quitdemo style="color:inherit">Quitter la démo</a>`; document.body.prepend(bar); bar.querySelector("[data-quitdemo]").onclick = () => { API.__reset(); }; $("loginMsg").textContent = "Démo : tout reste dans ce navigateur."; }
   API.onAuth(u => onUser(u));
   onUser(await API.user());
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });

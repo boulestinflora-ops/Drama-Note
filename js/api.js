@@ -29,10 +29,21 @@
     demo: false,
     async user() { const { data } = await sb.auth.getSession(); uid = data.session?.user?.id || null; return data.session?.user || null; },
     onAuth(cb) { sb.auth.onAuthStateChange((_e, s) => { uid = s?.user?.id || null; cb(s?.user || null); }); },
-    async signIn(email) {
-      const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: true } });
-      fail(error, "Le lien n'a pas pu être envoyé. Vérifie l'adresse et réessaie.");
+    // Compte sans e-mail (connexion « anonyme » de Supabase) : il vit dans ce navigateur ;
+    // la clé de récupération permet de le retrouver ailleurs.
+    async start() {
+      const { data, error } = await sb.auth.signInAnonymously();
+      if (error && /anonymous/i.test(error.message || "")) throw new Error("Les comptes sans e-mail ne sont pas encore activés dans Supabase (voir le guide, étape 5).");
+      fail(error, "Impossible de créer ton compte pour le moment. Réessaie dans un instant.");
+      uid = data.user.id; return data.user;
     },
+    async recover(key) {
+      if (!uid) await this.start();
+      const ok = await one(sb.rpc("recover_account", { p_key: key }));
+      if (!ok) throw new Error("Cette clé ne correspond à aucun compte. Vérifie-la (16 lettres et chiffres).");
+    },
+    async newKey() { return one(sb.rpc("new_recovery_key")); },
+    async hasKey() { return one(sb.rpc("has_recovery_key")); },
     async signOut() { await sb.auth.signOut(); uid = null; },
 
     async loadAll() {

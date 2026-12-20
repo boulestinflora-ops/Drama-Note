@@ -53,13 +53,29 @@
     demo: true, __store: () => S, __reset: () => { S = seed(); save(); },
     async user() { return me() ? { id: me(), email: S.users[me()]?.email } : null; },
     onAuth(cb) { authCb = cb; },
-    async signIn(email) {
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("Adresse e-mail invalide.");
-      // En démo, pas d'e-mail : on est connectée tout de suite.
-      S.users[ME] = S.users[ME] || { email }; S.profiles[ME] = S.profiles[ME] || { id: ME, name: "", consent_at: null };
+    async start() {
+      S.users[ME] = S.users[ME] || {}; S.profiles[ME] = S.profiles[ME] || { id: ME, name: "", consent_at: null };
       S.meta[ME] = S.meta[ME] || { user_id: ME, extras: [], badges: {} };
-      S.session = ME; save(); setTimeout(() => authCb({ id: ME, email }), 30);
+      S.session = ME; save(); setTimeout(() => authCb({ id: ME }), 30); return wait({ id: ME });
     },
+    async recover(key) {
+      if (!me()) await this.start();
+      const k = String(key || "").toUpperCase().replace(/[^A-Z0-9]/g, ""), old = (S.keys || {})[k];
+      if (!old) throw new Error("Cette clé ne correspond à aucun compte. Vérifie-la (16 lettres et chiffres).");
+      if (old === me()) return;
+      if (S.notes.some(n => n.user_id === me()) || S.members.some(m => m.user_id === me())) throw new Error("Ce navigateur a déjà son propre compte avec des notes : la clé ne peut s'utiliser que sur un compte tout neuf.");
+      const u = me(), sw = x => (x === old ? u : x);
+      S.profiles[u] = { ...S.profiles[old], id: u }; delete S.profiles[old]; S.meta[u] = { ...S.meta[old], user_id: u }; delete S.meta[old];
+      for (const k2 of ["notes", "published", "members"]) S[k2].forEach(r => (r.user_id = sw(r.user_id)));
+      S.guesses.forEach(g => { g.user_id = sw(g.user_id); g.target_id = sw(g.target_id); }); S.salons.forEach(s => (s.owner_id = sw(s.owner_id)));
+      S.keys[k] = u; delete S.users[old]; save(); return wait(null);
+    },
+    async newKey() {
+      need(); S.keys = Object.fromEntries(Object.entries(S.keys || {}).filter(([, u]) => u !== me()));
+      const k = Array.from({ length: 16 }, () => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 31)]).join("");
+      S.keys[k] = me(); save(); return wait(k.match(/.{4}/g).join("-"));
+    },
+    async hasKey() { need(); return wait(Object.values(S.keys || {}).includes(me())); },
     async signOut() { S.session = null; save(); setTimeout(() => authCb(null), 10); },
 
     async loadAll() {

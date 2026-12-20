@@ -26,12 +26,16 @@
     <p class="brand">Drama notes</p>
     <h1>Tes K-dramas, notés en secret, révélés à deux.</h1>
     <p class="lead">Note chaque drama critère par critère, suis tes épisodes, puis compare avec tes amies : chacune parie sur la note de l'autre avant de retourner la carte.</p>
-    <form id="loginForm" class="login" novalidate>
-      <label for="email">Ton adresse e-mail</label>
-      <div class="lrow"><input id="email" type="email" autocomplete="email" inputmode="email" placeholder="prenom@exemple.fr" required><button class="btn gold" type="submit">Recevoir mon lien</button></div>
-      <p class="hint" id="loginMsg" role="status">Pas de mot de passe : on t'envoie un lien de connexion.</p>
-    </form>
-    <p class="demo"><a href="/?demo=1">Essayer sans compte</a> (démo, rien n'est envoyé)</p>
+    <div class="login">
+      <button class="btn gold big" type="button" id="startBtn">Commencer, c'est gratuit</button>
+      <p class="hint" id="loginMsg" role="status">Ni e-mail ni mot de passe : choisis juste ton prénom.</p>
+      <details class="rec"><summary>J'ai déjà un compte sur un autre appareil</summary>
+        <form id="recForm" novalidate><label for="recKey">Ta clé de récupération</label>
+          <div class="lrow"><input id="recKey" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX"><button class="btn ghost light" type="submit">Retrouver mon compte</button></div>
+          <p class="hint" id="recMsg" role="status"></p></form>
+      </details>
+    </div>
+    <p class="demo"><a href="/?demo=1">Essayer la démo</a> (rien n'est enregistré en ligne)</p>
   </header>
   <section class="feats" aria-label="Ce que fait l'appli">
     <article><h2>Noter vraiment</h2><p>Perso féminin, masculin, romance, alchimie, fin… et les critères que tu ajoutes. La moyenne se calcule toute seule.</p></article>

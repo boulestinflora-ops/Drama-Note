@@ -7,8 +7,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = x => (x == null ? "–" : (Math.round(x * 10) / 10).toLocaleString("fr-FR"));
 const num = x => typeof x === "number" && isFinite(x);
-const firstName = n => String(n || "").trim().split(/\s+/)[0] || "Quelqu'une";
-const dispName = id => String(S.names.get(id) || "").trim() || "Quelqu'une";
+const firstName = n => String(n || "").trim().split(/\s+/)[0] || "Quelqu'un";
+const dispName = id => String(S.names.get(id) || "").trim() || "Quelqu'un";
 
 // ---------- critères et statuts ----------
 const BASE = [["fem", "Perso ♀"], ["masc", "Perso ♂"], ["romance", "Romance"], ["drame", "Drame"], ["humour", "Humour"], ["perso2", "Perso 2"], ["alchimie", "Alchimie"], ["action", "Action"], ["longueur", "Longueur"], ["fin", "Fin"]];
@@ -97,8 +97,8 @@ function landingMode(on) {
   $("startBtn").textContent = on ? go : "Commencer, c'est gratuit";
   document.querySelectorAll(".js-start").forEach(b => (b.textContent = on ? go : "Commencer, c'est gratuit"));
   $("recOpen").hidden = on;
-  if (on) { $("loginMsg").textContent = `Tu es connectée, ${firstName(S.profile?.name)}.`; $("loginMsg").className = ""; }
-  else if (/^Tu es connectée/.test($("loginMsg").textContent)) $("loginMsg").textContent = "Ni e-mail ni mot de passe. Ton prénom suffit.";
+  if (on) { $("loginMsg").textContent = `Tu es connecté·e, ${firstName(S.profile?.name)}.`; $("loginMsg").className = ""; }
+  else if (/^Tu es connecté·e/.test($("loginMsg").textContent)) $("loginMsg").textContent = "Ni e-mail ni mot de passe. Ton prénom suffit.";
 }
 function render() {
   if (!S.loaded) return;
@@ -170,7 +170,7 @@ function renderRank() {
     if (hid.size) body += `<h3 class="group">🃏 Notes cachées par le mode pari · ${hid.size}</h3><p class="hint">Retourne la carte dans Ensemble (avec ou sans pari) pour voir ces notes.</p><ul class="list">${[...hid].map(([id, h]) => `<li><button type="button" class="item norank" data-go="ensemble">${poster(h.d)}<span><span class="t">${esc(h.d?.title)}</span><span class="s">${h.n} note${h.n > 1 ? "s" : ""} à découvrir</span></span><span class="score">?</span></button></li>`).join("")}</ul>`;
   }
   const keep = document.activeElement?.id === "rankQ";
-  $("v-classement").innerHTML = `<h2 class="vt">Classement</h2>${oneYearCard()}${seg}${!s ? `<div class="card"><b>Envie de comparer ?</b> Crée un salon ou rejoins celui d'une amie pour un classement commun. <button class="btn link" data-go="plus">Salons</button></div>` : ""}${body}`;
+  $("v-classement").innerHTML = `<h2 class="vt">Classement</h2>${oneYearCard()}${seg}${!s ? `<div class="card"><b>Envie de comparer ?</b> Crée un salon ou rejoins celui d'un·e ami·e pour un classement commun. <button class="btn link" data-go="plus">Salons</button></div>` : ""}${body}`;
   if (keep) { const i = $("rankQ"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 }
 document.addEventListener("input", e => { if (e.target.id === "rankQ") { rankQ = e.target.value; renderRank(); } });
@@ -452,14 +452,14 @@ const isGenre = (id, ...gs) => genresOf(dramaOf(id)).some(g => gs.some(x => g.to
 const BADGES = [
   ["pari1", "Premier pari", "Parier une première fois sur la note de l'autre", D => [D.myCards.filter(x => x.bet).length, 1]],
   ["devin", "Dans le mille", "Un pronostic à 0,5 point près", D => [D.myCards.filter(x => x.bet && Math.abs(x.g - x.real) <= 0.5).length, 1]],
-  ["voyante", "Voyante", "5 pronostics à 0,5 point près", D => [D.myCards.filter(x => x.bet && Math.abs(x.g - x.real) <= 0.5).length, 5]],
+  ["voyante", "Voyant·e", "5 pronostics à 0,5 point près", D => [D.myCards.filter(x => x.bet && Math.abs(x.g - x.real) <= 0.5).length, 5]],
   ["cartes10", "Dix cartes", "10 cartes retournées", D => [D.myCards.length, 10]],
-  ["marathon", "Marathon à deux", "20 dramas mis en commun toutes les deux", D => [D.both.length, 20]],
+  ["marathon", "Marathon à deux", "20 dramas mis en commun tous les deux", D => [D.both.length, 20]],
   ["ames", "Âmes sœurs", "Accord parfait (100 %) sur 3 dramas", D => [D.acc.filter(x => x.a >= 99.5).length, 3]],
   ["inverse", "Tout l'inverse", "Un drama avec 4 points d'écart ou plus entre vous", D => [D.acc.filter(x => x.gap >= 4).length, 1]],
   ["soude", "Duo soudé", "Accord moyen d'au moins 85 % sur 10 dramas", D => { const m = D.acc.length ? C.mean(D.acc.map(x => x.a)) : 0; return [D.acc.length >= 10 && m >= 85 ? 1 : 0, 1, D.acc.length < 10 ? `${D.acc.length}/10 dramas` : `accord ${Math.round(m)} %`]; }],
-  ["thrill", "Frissons à deux", "10 thrillers ou policiers mis en commun toutes les deux", D => [D.both.filter(id => isGenre(id, "crime", "mystère", "thriller")).length, 10]],
-  ["explo", "Exploratrices", "Des dramas en commun dans 8 genres différents", D => [new Set(D.both.flatMap(id => genresOf(dramaOf(id)))).size, 8]],
+  ["thrill", "Frissons à deux", "10 thrillers ou policiers mis en commun tous les deux", D => [D.both.filter(id => isGenre(id, "crime", "mystère", "thriller")).length, 10]],
+  ["explo", "Explorateur·ices", "Des dramas en commun dans 8 genres différents", D => [new Set(D.both.flatMap(id => genresOf(dramaOf(id)))).size, 8]],
   ["onde", "Même longueur d'onde", "3 dramas au même rang dans vos deux tier lists", D => { const a = S.meta?.tiers || {}, b = S.sharedTiers.find(t => t.user_id === D.p)?.tiers || {}; return [Object.keys(a).filter(id => a[id] && a[id] === b[id] && canSee({ user_id: D.p, tmdb_id: Number(id) })).length, 3]; }],
   ["revu", "Encore une fois", "Revoir un drama jusqu'au bout", () => [liveNotes().filter(n => (n.extra?.rewatches || []).length).length, 1]],
 ];
@@ -494,9 +494,9 @@ function betBox(s) {
 const pendingVotes = () => S.salons.filter(s => votesOf(s).length && !votesOf(s).some(v => v.user_id === S.user.id));
 function renderDuo() {
   const s = salon(), el = $("v-ensemble");
-  if (!s) { el.innerHTML = `<h2 class="vt">Ensemble</h2><div class="empty"><h3>Le jeu se joue à deux</h3><p>Crée un salon et envoie le lien à une amie, ou rejoins le sien avec son code.</p><button class="btn" data-go="plus">Créer ou rejoindre un salon</button></div>`; return; }
+  if (!s) { el.innerHTML = `<h2 class="vt">Ensemble</h2><div class="empty"><h3>Le jeu se joue à deux</h3><p>Crée un salon et envoie le lien à un·e ami·e, ou rejoins le sien avec son code.</p><button class="btn" data-go="plus">Créer ou rejoindre un salon</button></div>`; return; }
   const p = partner();
-  if (!p) { el.innerHTML = `<h2 class="vt">Ensemble</h2><div class="empty"><h3>Tu es seule dans « ${esc(s.name)} »</h3><p>Invite une amie avec ce lien. Dès qu'elle l'a ouvert, vous pouvez jouer.</p><p class="code">${esc(s.invite_code)}</p><button class="btn gold" data-invite="${s.id}">Partager le lien d'invitation</button></div>`; return; }
+  if (!p) { el.innerHTML = `<h2 class="vt">Ensemble</h2><div class="empty"><h3>Tu es seul·e dans « ${esc(s.name)} »</h3><p>Invite un·e ami·e avec ce lien. Dès que le lien est ouvert, vous pouvez jouer.</p><p class="code">${esc(s.invite_code)}</p><button class="btn gold" data-invite="${s.id}">Partager le lien d'invitation</button></div>`; return; }
   const D = duoStats(p), name = dispName(p);
   const others = memberIds(s).filter(u => u !== S.user.id);
   const revealed = id => guessOf(S.user.id, p, id)?.revealed_at;
@@ -515,7 +515,7 @@ function renderDuo() {
     if (toReveal.length) {
       h += `<h3 class="group">À retourner · ${toReveal.length}</h3>`;
       h += toReveal.map(id => { const d = D.mine.get(id).drama, mv = avgOf(D.mine.get(id)), start = num(mv) ? Math.round(mv * 2) / 2 : 7; return `<div class="cardgame">${poster(d)}<div><b>${esc(d?.title)}</b><div class="hint">Ta moyenne : ${fmt(mv)}. Et celle de ${esc(name)} ?</div></div><div class="bet"><div class="row"><label for="bet-${id}">Ton pari</label><output class="betv" id="bv-${id}">${fmt(start)}</output></div><input type="range" id="bet-${id}" data-bet="${id}" min="0" max="10" step="0.5" value="${start}"><button type="button" class="btn gold" data-reveal="${id}">Retourner la carte</button>${v2() ? `<button type="button" class="btn link" data-peek="${id}">Voir sa note sans parier</button>` : ""}</div></div>`; }).join("");
-    } else if (D.both.length) h += `<div class="card">Toutes les cartes sont retournées. La prochaine arrivera quand vous aurez mis en commun un nouveau drama toutes les deux.</div>`;
+    } else if (D.both.length) h += `<div class="card">Toutes les cartes sont retournées. La prochaine arrivera quand vous aurez mis en commun un nouveau drama tous les deux.</div>`;
     if (onlyHer.length) h += `<h3 class="group">${esc(name)} l'a noté, pas encore toi · ${onlyHer.length}</h3><ul class="list">${onlyHer.map(id => { const d = D.idx.get(id).drama, n = S.notes.get(id), seen = revealed(id); return `<li><div class="item norank" role="button" tabindex="0" data-open="${id}">${poster(d)}<span><span class="t">${esc(d?.title)}</span><span class="s">${seen ? `Sa note : ${fmt(avgOf(D.hers.get(id)))}` : n ? (avgOf(n) != null ? "Mets tes notes en commun pour parier" : "Note-le pour parier") : "Ajoute-le si tu l'as vu"}</span></span>${!seen && v2() ? `<button type="button" class="btn link small" data-peek="${id}">Voir</button>` : `<span></span>`}</div></li>`; }).join("")}</ul>`;
     const done = D.myCards.filter(c => D.mine.has(c.id));
     if (done.length) h += `<h3 class="group">Cartes retournées · ${done.length}</h3>` + done.slice().reverse().map(c => revealCard(c, D, name)).join("");
@@ -525,7 +525,7 @@ function renderDuo() {
     if (cmp.length) h += `<h3 class="group">Vos notes côte à côte · ${cmp.length}</h3>` + cmp.map(id => { const m = D.mine.get(id), hr = D.hers.get(id), acc = accordOf(m, hr); return `<div class="cardgame" data-open="${id}" style="cursor:pointer">${poster(m.drama)}<div><b>${esc(m.drama?.title)}</b><div class="hint">${num(acc) ? `Accord ${Math.round(acc)} %` : ""}</div></div><div class="reveal"><div><small>Toi</small><b>${fmt(avgOf(m))}</b></div><div><small>${esc(name)}</small><b>${fmt(avgOf(hr))}</b></div><div><small>Écart</small><b>${fmt(Math.abs((avgOf(m) ?? 0) - (avgOf(hr) ?? 0)))}</b></div></div></div>`; }).join("");
     if (onlyHer.length) h += `<h3 class="group">${esc(name)} l'a noté, pas encore toi · ${onlyHer.length}</h3><ul class="list">${onlyHer.map(id => { const d = D.idx.get(id).drama, hr = D.hers.get(id); return `<li><button type="button" class="item norank" data-open="${id}">${poster(d)}<span><span class="t">${esc(d?.title)}</span><span class="s">${S.notes.has(id) ? "Dans ta liste" : "Ajoute-le si tu l'as vu"}</span></span><span class="score">${fmt(avgOf(hr))}</span></button></li>`; }).join("")}</ul>`;
   }
-  if (!D.both.length && !onlyHer.length) h += `<div class="empty"><h3>Pas encore de drama en commun</h3><p>Quand vous aurez toutes les deux mis en commun vos notes d'un même drama, sa carte apparaîtra ici.</p></div>`;
+  if (!D.both.length && !onlyHer.length) h += `<div class="empty"><h3>Pas encore de drama en commun</h3><p>Quand vous aurez tous les deux mis en commun vos notes d'un même drama, sa carte apparaîtra ici.</p></div>`;
   h += badgePanel(D);
   el.innerHTML = h;
   claimBadges(D).then(f => { if (f.length && !document.querySelector("#revealDlg[open]")) toast(f.length > 1 ? `${f.length} nouveaux badges du duo !` : `Nouveau badge du duo : ${f[0].name}`); });
@@ -597,7 +597,7 @@ function statsNumbers() {
     h += `<div class="card"><h3>Ce qui compte pour toi</h3><p class="hint">Ta moyenne par critère${series.length > 1 ? `, comparée à celle de ${esc(dispName(p))} sur ses notes visibles` : ""}.</p>${radar(series)}</div>`;
     if (series.length > 1) {
       const diffs = series[0].vals.map(([l, v], i) => [l, v, series[1].vals[i][1]]).filter(([, a, b]) => num(a) && num(b)).sort((x, y) => Math.abs(y[1] - y[2]) - Math.abs(x[1] - x[2])).slice(0, 3);
-      if (diffs.length) h += `<div class="card"><h3>Comparer avec ${esc(dispName(p))}</h3>${diffs.map(([l, a, b]) => `<p><b>${esc(l)}</b> : toi ${fmt(a)}, ${esc(dispName(p))} ${fmt(b)} <span class="hint">(${a > b ? "tu es plus généreuse" : "elle est plus généreuse"})</span></p>`).join("")}</div>`;
+      if (diffs.length) h += `<div class="card"><h3>Comparer avec ${esc(dispName(p))}</h3>${diffs.map(([l, a, b]) => `<p><b>${esc(l)}</b> : toi ${fmt(a)}, ${esc(dispName(p))} ${fmt(b)} <span class="hint">(${a > b ? "tu es plus généreux·se" : `${esc(dispName(p))} est plus généreux·se`})</span></p>`).join("")}</div>`;
     }
   }
   const top = noted.slice().sort((a, b) => avgOf(b) - avgOf(a)).slice(0, 5);
@@ -611,7 +611,7 @@ function tierView() {
   const who = herT && tierWho === "elle" ? "elle" : "moi", T = who === "elle" ? herT : mine, edit = who === "moi";
   const pool = liveNotes().filter(n => n.status === "vu" || avgOf(n) != null);
   const dr = id => dramaOf(Number(id)) || S.index.find(x => x.tmdb_id === Number(id))?.drama;
-  let h = herT ? `<div class="seg small" role="group" aria-label="Quelle tier list"><button type="button" data-tierwho="moi" aria-pressed="${who === "moi"}">La mienne</button><button type="button" data-tierwho="elle" aria-pressed="${who === "elle"}">Celle de ${esc(dispName(p))}</button></div>` : "";
+  let h = herT ? `<div class="seg small" role="group" aria-label="Quelle tier list"><button type="button" data-tierwho="moi" aria-pressed="${who === "moi"}">La mienne</button><button type="button" data-tierwho="elle" aria-pressed="${who === "elle"}">La tier list de ${esc(dispName(p))}</button></div>` : "";
   if (edit && !pool.length) return h + `<div class="empty"><h3>Rien à ranger</h3><p>Les dramas que tu as vus ou notés apparaîtront ici.</p></div>`;
   const tile = id => { const d = dr(id), other = who === "moi" ? herT?.[id] : mine[id]; return `<button type="button" class="tp ${tierSel === String(id) ? "sel" : ""}" ${edit ? `data-tp="${id}"` : `data-open="${id}"`} aria-label="${esc(d?.title)}${T[id] ? ", rang " + T[id] : ""}">${poster(d)}<small>${esc(d?.title)}</small>${other && other !== T[id] ? `<i title="${who === "moi" ? "Son rang" : "Ton rang"}">${other}</i>` : ""}</button>`; };
   h += `<div class="tiers">${TIERS.map(([t, c]) => `<div class="trow"><span class="tl" style="background:${c}">${t}</span><div class="tz" ${edit && tierSel ? `data-tset="${t}" role="button" tabindex="0" aria-label="Mettre dans ${t}"` : ""}>${Object.keys(T).filter(id => T[id] === t).map(tile).join("") || `<span class="hint">${edit && tierSel ? "Touche ici pour ranger" : ""}</span>`}</div></div>`).join("")}</div>`;
@@ -716,7 +716,7 @@ function renderPlus() {
   let h = `<h2 class="vt">Plus</h2><div class="plus">`;
   h += `<div class="card"><h3>Mes salons</h3>${S.salons.map(s => `<div class="salon"><div class="row" style="justify-content:space-between"><b>${esc(s.name)}</b>${s.id === salon()?.id ? `<span class="tag">Affiché</span>` : `<button type="button" class="btn link" data-usesalon="${s.id}">Afficher</button>`}</div><div class="hint">${memberIds(s).map(u => esc(nameOf(u))).join(", ")}</div>`
     + betBox(s)
-    + `<div class="row"><span class="code" aria-label="Code d'invitation">${esc(s.invite_code)}</span><button type="button" class="btn small gold" data-invite="${s.id}">Inviter</button>${s.owner_id === S.user.id ? `<button type="button" class="btn small ghost" data-renew="${s.id}">Nouveau code</button><button type="button" class="btn small ghost" data-rename="${s.id}">Renommer</button>` : ""}<button type="button" class="btn link" data-leave="${s.id}">Quitter</button></div></div>`).join("") || `<p class="hint">Aucun salon pour l'instant. Tu peux très bien noter seule : les salons servent seulement à comparer avec des amies.</p>`}
+    + `<div class="row"><span class="code" aria-label="Code d'invitation">${esc(s.invite_code)}</span><button type="button" class="btn small gold" data-invite="${s.id}">Inviter</button>${s.owner_id === S.user.id ? `<button type="button" class="btn small ghost" data-renew="${s.id}">Nouveau code</button><button type="button" class="btn small ghost" data-rename="${s.id}">Renommer</button>` : ""}<button type="button" class="btn link" data-leave="${s.id}">Quitter</button></div></div>`).join("") || `<p class="hint">Aucun salon pour l'instant. Tu peux très bien noter seul·e : les salons servent seulement à comparer avec des ami·es.</p>`}
     <form class="field" id="createF"><label for="cName">Créer un salon</label><div class="row"><input id="cName" maxlength="40" placeholder="Ex. : Les accros du lundi" style="flex:1"><button class="btn small">Créer</button></div></form>
     <form class="field" id="joinF"><label for="jCode">Rejoindre avec un code</label><div class="row"><input id="jCode" maxlength="12" placeholder="Ex. : K7PQ2MX" autocapitalize="characters" style="flex:1;text-transform:uppercase"><button class="btn small">Rejoindre</button></div></form></div>`;
   h += `<div class="card"><h3>Mon prénom</h3><form class="field" id="nameF"><label for="pName">Ce que voient les personnes de tes salons</label><div class="row"><input id="pName" maxlength="40" value="${esc(S.profile?.name)}" style="flex:1" required><button class="btn small">Enregistrer</button></div></form></div>`;
@@ -748,7 +748,7 @@ async function joinCode(code) {
 document.addEventListener("submit", async e => {
   const f = e.target; if (!["createF", "joinF", "nameF", "critF"].includes(f.id)) return; e.preventDefault();
   try {
-    if (f.id === "createF") { const s = await act(() => API.createSalon($("cName").value), "Création impossible"); store.set("dn-salon", s.id); await loadAll(); render(); toast(`Salon « ${s.name} » créé. Invite tes amies !`, () => invite(s.id), "Inviter"); }
+    if (f.id === "createF") { const s = await act(() => API.createSalon($("cName").value), "Création impossible"); store.set("dn-salon", s.id); await loadAll(); render(); toast(`Salon « ${s.name} » créé. Invite tes ami·es !`, () => invite(s.id), "Inviter"); }
     if (f.id === "joinF") { const c = $("jCode").value.trim(); if (c) await joinCode(c); }
     if (f.id === "nameF") { const n = $("pName").value.trim().slice(0, 40); if (!n) return; S.profile = await act(() => API.saveProfile({ name: n })); S.names.set(S.user.id, n); toast("Prénom enregistré."); }
     if (f.id === "critF") {
@@ -921,9 +921,9 @@ document.addEventListener("click", async e => {
   if (ds.betyes || ds.betno) { const id = ds.betyes || ds.betno; try { await act(() => API.answerBetOff(id, !!ds.betyes)); await loadAll(); render(); const now = S.salons.find(x => x.id === id); toast(ds.betno ? "Proposition retirée : le mode pari reste activé." : now?.bet_mode === false ? "Tout le monde a accepté : le mode pari est coupé." : "Accord enregistré. On attend les autres membres."); } catch {} return; }
   if (ds.invite) return invite(ds.invite);
   if (ds.usesalon) { store.set("dn-salon", ds.usesalon); return render(); }
-  if (ds.renew) { if (!(await ask("Changer le code ?", "L'ancien code et l'ancien lien ne marcheront plus. Les membres actuelles restent.", "Changer"))) return; try { await act(() => API.renewCode(ds.renew)); await loadAll(); render(); toast("Nouveau code créé."); } catch {} return; }
+  if (ds.renew) { if (!(await ask("Changer le code ?", "L'ancien code et l'ancien lien ne marcheront plus. Les membres actuel·les restent.", "Changer"))) return; try { await act(() => API.renewCode(ds.renew)); await loadAll(); render(); toast("Nouveau code créé."); } catch {} return; }
   if (ds.rename) { const s = S.salons.find(x => x.id === ds.rename); const n = await askText("Renommer le salon", "Nouveau nom", s.name); if (!n) return; try { await act(() => API.renameSalon(s.id, n.trim().slice(0, 40))); await loadAll(); render(); } catch {} return; }
-  if (ds.leave) { const s = S.salons.find(x => x.id === ds.leave); if (!(await ask(`Quitter « ${s.name} » ?`, "Tu ne verras plus ses notes et elles ne verront plus les tiennes. Tes notes restent dans ta liste.", "Quitter"))) return; try { await act(() => API.leaveSalon(s.id)); await loadAll(); render(); toast("Tu as quitté le salon."); } catch {} return; }
+  if (ds.leave) { const s = S.salons.find(x => x.id === ds.leave); if (!(await ask(`Quitter « ${s.name} » ?`, "Tu ne verras plus les notes de ce salon et ses membres ne verront plus les tiennes. Tes notes restent dans ta liste.", "Quitter"))) return; try { await act(() => API.leaveSalon(s.id)); await loadAll(); render(); toast("Tu as quitté le salon."); } catch {} return; }
   if ("export" in ds) return exportData();
   if ("csv" in ds) return exportCsv();
   if ("restore" in ds) return $("restoreF").click();
@@ -1004,7 +1004,7 @@ function showKey(key, then) {
 }
 function showOnboard() {
   const o = $("onboard"); o.hidden = false; $("landing").hidden = true; $("app").hidden = true;
-  o.innerHTML = `<form class="card" id="obF"><h2>Bienvenue !</h2><label for="obName"><b>Ton prénom</b> (c'est ce que verront tes amies)</label><input id="obName" class="search" maxlength="40" value="${esc(S.profile?.name)}" autocomplete="given-name"><label class="ok"><input type="checkbox" id="obOk"><span>J'ai lu la <a href="/confidentialite.html" target="_blank">politique de confidentialité</a> et j'accepte que mes notes soient enregistrées pour faire marcher l'appli.</span></label><p class="hint bad" id="obMsg" role="status"></p><button class="btn" style="width:100%">C'est parti</button></form><form class="card" id="obRec" novalidate><details><summary><b>J'ai déjà un compte (clé de récupération)</b></summary><label for="obKey" class="hint">Ta clé, par exemple K7PQ-2MXA-9RTB-HW4C</label><div class="row"><input id="obKey" class="search" style="flex:1;min-width:0;margin:0" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn small">Retrouver</button></div><p class="hint" id="obKeyMsg" role="status"></p></details></form>`;
+  o.innerHTML = `<form class="card" id="obF"><h2>Bienvenue !</h2><label for="obName"><b>Ton prénom</b> (c'est ce que verront tes ami·es)</label><input id="obName" class="search" maxlength="40" value="${esc(S.profile?.name)}" autocomplete="given-name"><label class="ok"><input type="checkbox" id="obOk"><span>J'ai lu la <a href="/confidentialite.html" target="_blank">politique de confidentialité</a> et j'accepte que mes notes soient enregistrées pour faire marcher l'appli.</span></label><p class="hint bad" id="obMsg" role="status"></p><button class="btn" style="width:100%">C'est parti</button></form><form class="card" id="obRec" novalidate><details><summary><b>J'ai déjà un compte (clé de récupération)</b></summary><label for="obKey" class="hint">Ta clé, par exemple K7PQ-2MXA-9RTB-HW4C</label><div class="row"><input id="obKey" class="search" style="flex:1;min-width:0;margin:0" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn small">Retrouver</button></div><p class="hint" id="obKeyMsg" role="status"></p></details></form>`;
   $("obRec").addEventListener("submit", e => recoverFrom(e, "obKey", "obKeyMsg"));
   $("obF").addEventListener("submit", async e => {
     e.preventDefault(); const n = $("obName").value.trim();
@@ -1043,7 +1043,7 @@ async function onUser(u, force) {
 // ---------- démarrage ----------
 (async function boot() {
   const qs = new URLSearchParams(location.search), code = qs.get("invite");
-  if (code) { store.set("dn-pending-code", code.replace(/[^A-Za-z0-9]/g, "").slice(0, 12)); qs.delete("invite"); history.replaceState(null, "", location.pathname + (qs.toString() ? "?" + qs : "") + location.hash); $("loginMsg").textContent = "Tu as été invitée dans un salon : commence (ou retrouve ton compte) pour le rejoindre."; }
+  if (code) { store.set("dn-pending-code", code.replace(/[^A-Za-z0-9]/g, "").slice(0, 12)); qs.delete("invite"); history.replaceState(null, "", location.pathname + (qs.toString() ? "?" + qs : "") + location.hash); $("loginMsg").textContent = "Tu as été invité·e dans un salon : commence (ou retrouve ton compte) pour le rejoindre."; }
   if (API.demo) { const bar = document.createElement("div"); bar.className = "demobar"; bar.innerHTML = `Mode démo : tout reste dans ce navigateur. <a href="/" data-quitdemo style="color:inherit">Quitter la démo</a>`; document.body.prepend(bar); bar.querySelector("[data-quitdemo]").onclick = () => { API.__reset(); }; $("loginMsg").textContent = "Démo : tout reste dans ce navigateur."; }
   API.onAuth(u => onUser(u));
   onUser(await API.user());

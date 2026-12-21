@@ -37,13 +37,26 @@ export default async function handler(req, res) {
     }
     const query = String(q || "").trim().slice(0, 80);
     if (query.length < 2) return res.status(400).json({ error: "recherche trop courte" });
-    const s = await tmdb("/search/tv", { query, include_adult: "false" });
-    const results = (s.results || []).slice(0, 20).map(r => ({
+    // Recherche sur plusieurs pages : TMDB classe par popularité mondiale, et un drama coréen au titre court
+    // (« Black », « Signal »…) peut se trouver loin derrière des séries américaines ou des animés japonais.
+    const norm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9가-힣]+/g, " ").trim();
+    const nq = norm(query);
+    const first = await tmdb("/search/tv", { query, include_adult: "false" });
+    let raw = first.results || [];
+    const exactKR = r => r.origin_country?.includes("KR") && [r.name, r.original_name].some(t => norm(t) === nq);
+    if (!raw.some(exactKR) && (first.total_pages || 1) > 1) {
+      const more = await Promise.all([2, 3, 4, 5].filter(n => n <= first.total_pages).map(n => tmdb("/search/tv", { query, include_adult: "false", page: String(n) }).catch(() => ({ results: [] }))));
+      raw = raw.concat(...more.map(m => (m.results || []).filter(r => r.origin_country?.includes("KR"))));
+    }
+    const score = (r, i) => {
+      const c = r.origin_country?.[0], exact = [r.name, r.original_name].some(t => norm(t) === nq), anim = (r.genre_ids || []).includes(16);
+      return (exact ? 40 : 0) + (c === "KR" ? 50 : ASIA.includes(c) ? 15 : 0) - (anim ? 45 : 0) - i * 0.5;
+    };
+    const seen = new Set();
+    const results = raw.map((r, i) => ({ r, sc: score(r, i) })).filter(({ r }) => !seen.has(r.id) && seen.add(r.id)).sort((a, b) => b.sc - a.sc).slice(0, 12).map(({ r }) => ({
       id: r.id, title: r.name || r.original_name, original: r.original_name, year: year(r.first_air_date),
-      poster: r.poster_path || null, country: r.origin_country?.[0] || null,
+      poster: r.poster_path || null, country: r.origin_country?.[0] || null, anim: (r.genre_ids || []).includes(16) || undefined,
     }));
-    // Les dramas asiatiques d'abord, sans masquer le reste.
-    results.sort((a, b) => (ASIA.includes(b.country) ? 1 : 0) - (ASIA.includes(a.country) ? 1 : 0));
     res.setHeader("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400");
     return res.json({ results: results.slice(0, 12) });
   } catch (e) {

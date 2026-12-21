@@ -257,6 +257,30 @@ function openFiche(id) {
   paintFiche(); if (!$("fiche").open) $("fiche").showModal();
   if (n) refreshDrama(n);
 }
+// « Pas le bon drama ? » : chercher le bon sur TMDB et y déplacer mes notes (statut, notes, dates, épisode).
+async function rematch() {
+  const old = F.tmdb_id, cur = S.notes.get(old); if (!cur) return;
+  const q = await askText("Retrouver le bon drama", "Son titre (en anglais ou en coréen marche mieux)", cur.drama?.original && cur.drama.original !== cur.drama.title ? cur.drama.title : cur.drama?.title || "", "Chercher", 80); if (!q) return;
+  let res; try { res = (await act(() => API.tmdbSearch(q), "Recherche impossible")).results.filter(m => m.id !== old); } catch { return; }
+  if (!res.length) { toast("Rien trouvé : essaie le titre anglais ou coréen."); return; }
+  let d = $("rmDlg"); if (!d) { d = document.createElement("dialog"); d.id = "rmDlg"; d.setAttribute("aria-labelledby", "rmT"); document.body.appendChild(d); }
+  d.innerHTML = `<div class="dhead"><h2 id="rmT">Lequel est le bon&nbsp;?</h2><button type="button" class="x" data-rmx aria-label="Fermer">✕</button></div><p class="hint">Tes notes, ton statut et tes dates passeront sur le drama choisi.</p><ul class="implist">${res.slice(0, 10).map(m => `<li><button type="button" class="rmpick" data-rmid="${m.id}">${poster(m)}<span><b>${esc(m.title)}</b> <small>${[m.year, m.country, m.anim ? "animé" : ""].filter(Boolean).join(" · ")}${m.original && m.original !== m.title ? ` · ${esc(m.original)}` : ""}</small></span></button></li>`).join("")}</ul>`;
+  const pick = await new Promise(r => { d.onclick = e => { const b = e.target.closest("[data-rmid],[data-rmx]"); if (b) { d.close(); r(b.dataset.rmid ? res.find(m => m.id === Number(b.dataset.rmid)) : null); } }; d.oncancel = () => r(null); d.showModal(); });
+  if (!pick) return;
+  if (S.notes.has(pick.id) && !S.notes.get(pick.id).extra?.trashed_at) { toast(`« ${pick.title} » est déjà dans tes dramas.`); return; }
+  const pubd = myPub().has(old);
+  if (pubd && !(await ask("Changer de drama ?", `Tes notes de « ${cur.drama?.title} » étaient mises en commun : il faudra les remettre en commun sur « ${pick.title} ». Les paris de tes ami·es sur l'ancien seront perdus.`, "Changer"))) return;
+  clearTimeout(saveT); saveT = null;
+  try {
+    let det = pick; try { det = await API.tmdbDetails(pick.id); } catch {}
+    const row = clean({ ...cur, ...F, tmdb_id: pick.id, drama: { title: det.title, original: det.original, year: det.year, poster: det.poster, episodes: det.episodes, genres: det.genres || [], platforms: det.platforms || [], country: det.country, fetched_at: Date.now() } });
+    await act(() => saveNote(row), "Changement impossible");
+    if (pubd) dropPub(old);
+    await act(() => API.deleteNote(old), "Changement impossible"); S.notes.delete(old);
+    const tiers = S.meta.tiers; if (tiers && tiers[old] != null && v2()) { const t2 = { ...tiers, [pick.id]: tiers[old] }; delete t2[old]; try { await API.saveMeta({ tiers: t2 }); S.meta.tiers = t2; } catch {} }
+    await loadAll(); render(); openFiche(pick.id); toast(`C'est corrigé : « ${det.title} ».`);
+  } catch {}
+}
 // Les infos TMDB d'un drama pas encore fini sont rafraîchies une fois par semaine (nouveaux épisodes, plateformes).
 async function refreshDrama(n) {
   if (n.status === "vu" || n.status === "abandon" || Date.now() - (n.drama?.fetched_at || 0) < 7 * 864e5) return;
@@ -297,7 +321,7 @@ function paintFiche(msg) {
     h += `<details class="refine" ${nCrit ? "open" : ""}><summary>Affiner critère par critère${nCrit ? ` · ${nCrit} noté${nCrit > 1 ? "s" : ""}` : ""}</summary><button type="button" class="btn small ghost" data-guide>Noter pas à pas</button><div class="crit">${activeCrit().map(([k, l]) => critRow(k, l, F.crit?.[k])).join("")}</div></details>`;
     h += `<div class="share">${!salon() ? `<p class="hint">Rejoins un salon pour mettre tes notes en commun.</p>` : !pub ? `<p>Tes notes sont secrètes. Mets-les en commun pour le classement de tes salons et le jeu à deux.</p><button type="button" class="btn jade small" data-pub ${a == null ? "disabled" : ""}>Mettre en commun</button>${a == null ? `<p class="hint">Donne d'abord une note.</p>` : ""}` : same ? `<p>✓ En commun avec tes salons.</p><button type="button" class="btn link" data-unpub>Retirer de la mise en commun</button>` : `<p>Tu as changé tes notes depuis la mise en commun.</p><div class="row"><button type="button" class="btn jade small" data-pub>Mettre à jour la version commune</button><button type="button" class="btn link" data-unpub>Retirer</button></div>`}</div>`;
   }
-  h += `<p class="savest" id="fSave" role="status">${msg || ""}</p><div class="row end"><button type="button" class="btn link" data-del>${v2() ? "Mettre à la corbeille" : "Retirer de mes dramas"}</button></div>`;
+  h += `<p class="savest" id="fSave" role="status">${msg || ""}</p><div class="row end">${S.notes.has(F.tmdb_id) ? `<button type="button" class="btn link" data-rematch>Pas le bon drama ?</button>` : ""}<button type="button" class="btn link" data-del>${v2() ? "Mettre à la corbeille" : "Retirer de mes dramas"}</button></div>`;
   $("fiche").innerHTML = h;
 }
 function critRow(k, l, v) {
@@ -375,6 +399,7 @@ $("fiche").addEventListener("click", async e => {
     try { await act(() => API.unpublish(F.tmdb_id), "Retrait impossible"); dropPub(F.tmdb_id); paintFiche("Retiré de la mise en commun"); } catch {}
     return;
   }
+  if (t.hasAttribute("data-rematch")) return rematch();
   if (t.hasAttribute("data-del")) {
     const id = F.tmdb_id, title = F.drama?.title, pubd = myPub().has(id);
     clearTimeout(saveT); saveT = null;
@@ -885,14 +910,14 @@ function importItems(name, text) {
 let IMP = null;
 function impDlg() {
   let d = $("impDlg");
-  if (!d) { d = document.createElement("dialog"); d.id = "impDlg"; d.setAttribute("aria-labelledby", "impT"); document.body.appendChild(d); d.addEventListener("click", impClick); d.addEventListener("change", e => { const i = e.target.dataset?.imp; if (i != null && IMP) IMP.items[i].on = e.target.checked, paintImp(); }); d.addEventListener("cancel", () => { if (IMP) IMP.stop = true; }); }
+  if (!d) { d = document.createElement("dialog"); d.id = "impDlg"; d.setAttribute("aria-labelledby", "impT"); document.body.appendChild(d); d.addEventListener("click", impClick); d.addEventListener("change", e => { const i = e.target.dataset?.imp, a = e.target.dataset?.impalt; if (i != null && IMP) IMP.items[i].on = e.target.checked, paintImp(); if (a != null && IMP) { const x = IMP.items[a]; x.match = x.alts[Number(e.target.value)]; x.have = S.notes.has(x.match.id) && !S.notes.get(x.match.id).extra?.trashed_at; x.on = !x.have; paintImp(); } }); d.addEventListener("cancel", () => { if (IMP) IMP.stop = true; }); }
   return d;
 }
 function paintImp() {
   const d = impDlg(), it = IMP.items, found = it.filter(x => x.match), on = it.filter(x => x.on).length, todo = it.filter(x => x.match === undefined).length;
   d.innerHTML = `<div class="row" style="justify-content:space-between"><h2 id="impT">Importer des dramas</h2><button type="button" class="x" data-impclose aria-label="Fermer">✕</button></div>
     <p class="hint">Fichier lu : ${esc(IMP.kind)} · ${it.length} drama${it.length > 1 ? "s" : ""}. ${todo ? `Recherche sur TMDB… (${it.length - todo}/${it.length})` : `${found.length} retrouvé${found.length > 1 ? "s" : ""} sur TMDB. Vérifie les correspondances, décoche celles qui sont fausses.`}</p>
-    <ul class="implist">${it.map((x, i) => x.match ? `<li><input type="checkbox" data-imp="${i}" ${x.on ? "checked" : ""} ${x.have ? "disabled" : ""} aria-label="Importer ${esc(x.title)}">${poster(x.match)}<span><b>${esc(x.match.title)}</b> <small>${[x.match.year, x.match.country].filter(Boolean).join(" · ")}${foldT(x.match.title) !== foldT(x.title) ? ` · ton titre : « ${esc(x.title)} »` : ""}${x.have ? " · déjà dans ta liste" : ""}${x.row.status !== "a_voir" ? ` · ${statLabel(x.row.status)}` : ""}${avgOf(x.row) != null ? ` · note ${fmt(avgOf(x.row))}` : ""}</small></span></li>` : x.match === null ? `<li class="none"><span aria-hidden="true">—</span><span>« ${esc(x.title)} » <small>pas trouvé sur TMDB : ajoute-le à la main avec un autre titre</small></span></li>` : `<li class="none"><span aria-hidden="true">…</span><span>${esc(x.title)}</span></li>`).join("")}</ul>
+    <ul class="implist">${it.map((x, i) => x.match ? `<li><input type="checkbox" data-imp="${i}" ${x.on ? "checked" : ""} ${x.have ? "disabled" : ""} aria-label="Importer ${esc(x.title)}">${poster(x.match)}<span><b>${esc(x.match.title)}</b> <small>${[x.match.year, x.match.country].filter(Boolean).join(" · ")}${foldT(x.match.title) !== foldT(x.title) ? ` · ton titre : « ${esc(x.title)} »` : ""}${x.have ? " · déjà dans ta liste" : ""}${x.row.status !== "a_voir" ? ` · ${statLabel(x.row.status)}` : ""}${avgOf(x.row) != null ? ` · note ${fmt(avgOf(x.row))}` : ""}</small>${(x.alts || []).length > 1 ? `<select class="impalt" data-impalt="${i}" aria-label="Choisir le bon drama pour « ${esc(x.title)} »">${x.alts.map((m, j) => `<option value="${j}" ${m.id === x.match.id ? "selected" : ""}>${esc(m.title)}${m.year ? ` (${m.year}` : " ("}${m.country ? `${m.year ? ", " : ""}${m.country}` : ""})${m.anim ? " · animé" : ""}</option>`).join("")}</select>` : ""}</span></li>` : x.match === null ? `<li class="none"><span aria-hidden="true">—</span><span>« ${esc(x.title)} » <small>pas trouvé sur TMDB : ajoute-le à la main avec un autre titre</small></span></li>` : `<li class="none"><span aria-hidden="true">…</span><span>${esc(x.title)}</span></li>`).join("")}</ul>
     <p class="hint" id="impMsg" role="status">${IMP.msg || ""}</p>
     <div class="row end"><button type="button" class="btn ghost" data-impclose>Annuler</button><button type="button" class="btn" data-impgo ${todo || !on || IMP.busy ? "disabled" : ""}>Importer ${on} drama${on > 1 ? "s" : ""}</button></div>`;
 }
@@ -907,7 +932,7 @@ async function startImport(file) {
   const work = async () => {
     while (next < IMP.items.length && !IMP.stop) {
       const x = IMP.items[next++];
-      try { const { results } = await API.tmdbSearch(x.title); const pick = (x.year && results.find(m => m.year === x.year)) || results[0]; x.match = pick || null; }
+      try { const { results } = await API.tmdbSearch(x.title); const pick = (x.year && results.find(m => m.year === x.year)) || results[0]; x.match = pick || null; x.alts = results.slice(0, 8); }
       catch { x.match = null; }
       if (x.match) { x.have = S.notes.has(x.match.id) && !S.notes.get(x.match.id).extra?.trashed_at; x.on = !x.have; }
       if (!IMP.stop) paintImp();

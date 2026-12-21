@@ -351,3 +351,5 @@ h2.vt{font-size:28px}.empty h3,.plus h3{font-size:19px}h3{letter-spacing:.01em}
 #app .top.compact{min-height:0}#app .top.compact .brand{min-height:30px;margin-bottom:0}#app .top.compact #addBtn{top:calc(8px + env(safe-area-inset-top))}
 #app .top.compact .hk{font-size:50px;bottom:-12px;top:auto}
 @media (min-width:900px){#app .top{min-height:140px}.top .hk{font-size:120px;bottom:-28px;top:auto;right:30px}#app .top #addBtn{top:24px;right:28px}}
+.impalt{display:block;margin-top:6px;max-width:100%;font:600 13px "Lexend",sans-serif;border:1.5px solid var(--line);border-radius:10px;padding:5px 8px;background:var(--card);color:var(--ink)}
+.rmpick{display:flex;gap:12px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:6px;border-radius:12px;cursor:pointer;color:inherit;font:inherit}.rmpick:hover{background:var(--bg)}.rmpick .poster{width:44px;flex:none}

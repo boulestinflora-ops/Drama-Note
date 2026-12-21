@@ -36,6 +36,7 @@
 <p style="margin: 0; font-size: clamp(16px, 1.3vw, 18px); color: #ffe3e9">Note tes dramas, garde tes notes pour toi ou compare‑les avec tes ami·es.</p>
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; margin-top: 8px">
 <button type="button" id="startBtn" style="border: 0; cursor: pointer; background: #f2c45a; color: #1c0b10; font-weight: 800; font-size: 17px; padding: 14px 26px; border-radius: 999px; box-shadow: 0 5px 0 #c59a35">Commencer, c'est gratuit</button>
+<button type="button" id="keyOpen" style="border: 0; cursor: pointer; background: rgba(255,255,255,.16); color: #fff; font-weight: 800; font-size: 16px; padding: 13px 20px; border-radius: 999px">J'ai une clé de salon</button>
 <span id="loginMsg" role="status">Ni e-mail ni mot de passe. Ton prénom suffit.</span>
 </div>
 </div>
@@ -208,6 +209,7 @@
 
 <div id="onboard" class="onboard" hidden></div>
 
+<dialog id="keyDlg" aria-labelledby="kT"><div class="dhead"><h2 id="kT">Rejoindre un salon</h2><button type="button" class="x" data-close aria-label="Fermer">✕</button></div><form id="kForm" novalidate><label for="kCode">La clé que ton ami·e t'a donnée</label><input id="kCode" class="search" maxlength="20" placeholder="Ex. : K7PQ2MX" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase;width:100%;margin:8px 0"><p id="kMsg" class="hint" role="status"></p><div class="row end"><button class="btn gold">Continuer</button></div></form></dialog>
 <dialog id="recDlg" aria-labelledby="recT">
   <div class="dhead"><h2 id="recT">Retrouver mon compte</h2><button type="button" class="x" data-close aria-label="Fermer">✕</button></div>
   <form id="recForm" novalidate><label for="recKey">Ta clé de récupération</label>

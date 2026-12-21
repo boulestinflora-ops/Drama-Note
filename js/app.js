@@ -111,7 +111,7 @@ function render() {
   const v = view();
   for (const x of VIEWS) $("v-" + x).hidden = x !== v;
   document.querySelectorAll(".tabs a").forEach(a => { if (a.dataset.tab === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-  const s = salon(); $("salonPick").hidden = !s; $("salonPick").textContent = s ? s.name : "";
+  const s = salon(); $("salonPick").hidden = false; $("salonPick").textContent = s ? s.name : "+ Créer ou rejoindre un salon"; $("salonPick").classList.toggle("none", !s);
   const pv = pendingVotes(); document.querySelector('.tabs a[data-tab="ensemble"]')?.classList.toggle("dot", pv.length > 0);
   for (const x of pv) { const k = "dn-votetoast-" + x.id + "-" + votesOf(x).length; if (!sessionStorage.getItem(k)) { try { sessionStorage.setItem(k, "1"); } catch {} setTimeout(() => toast(`« ${x.name} » : proposition de couper le mode pari. Ta réponse ?`, () => { store.set("dn-salon", x.id); location.hash = "ensemble"; render(); }, "Répondre"), 600); break; } }
   ({ classement: renderRank, liste: renderList, ensemble: renderDuo, stats: renderStats, plus: renderPlus })[v]();
@@ -174,7 +174,7 @@ function renderRank() {
     if (hid.size) body += `<h3 class="group">🃏 Notes cachées par le mode pari · ${hid.size}</h3><p class="hint">Retourne la carte dans Ensemble (avec ou sans pari) pour voir ces notes.</p><ul class="list">${[...hid].map(([id, h]) => `<li><button type="button" class="item norank" data-go="ensemble">${poster(h.d)}<span><span class="t">${esc(h.d?.title)}</span><span class="s">${h.n} note${h.n > 1 ? "s" : ""} à découvrir</span></span><span class="score">?</span></button></li>`).join("")}</ul>`;
   }
   const keep = document.activeElement?.id === "rankQ";
-  $("v-classement").innerHTML = `<h2 class="vt">Classement</h2>${oneYearCard()}${seg}${!s ? `<div class="card"><b>Envie de comparer ?</b> Crée un salon ou rejoins celui d'un·e ami·e pour un classement commun. <button class="btn link" data-go="plus">Salons</button></div>` : ""}${body}`;
+  $("v-classement").innerHTML = `<h2 class="vt">Classement</h2>${oneYearCard()}${seg}${!s ? `<div class="card"><b>Envie de comparer ?</b> Crée un salon ou rejoins celui d'un·e ami·e pour un classement commun. <div class="row"><button class="btn small gold" data-salons="create">Créer un salon</button><button class="btn small" data-salons="join">J'ai une clé</button></div></div>` : ""}${body}`;
   if (keep) { const i = $("rankQ"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 }
 document.addEventListener("input", e => { if (e.target.id === "rankQ") { rankQ = e.target.value; renderRank(); } });
@@ -501,9 +501,9 @@ function betBox(s) {
 const pendingVotes = () => S.salons.filter(s => votesOf(s).length && !votesOf(s).some(v => v.user_id === S.user.id));
 function renderDuo() {
   const s = salon(), el = $("v-ensemble");
-  if (!s) { el.innerHTML = `<h2 class="vt">Ensemble</h2><div class="empty">${emptyArt("dice")}<h3>Le jeu se joue à deux</h3><p>Crée un salon et envoie le lien à un·e ami·e, ou rejoins le sien avec son code.</p><button class="btn" data-go="plus">Créer ou rejoindre un salon</button></div>`; return; }
+  if (!s) { el.innerHTML = `<h2 class="vt">Ensemble</h2><div class="empty">${emptyArt("dice")}<h3>Le jeu se joue à deux</h3><p>Crée un salon et envoie sa clé à un·e ami·e, ou entre la clé que l'on t'a donnée.</p><div class="row center"><button class="btn gold" data-salons="create">Créer un salon</button><button class="btn" data-salons="join">J'ai une clé</button></div></div>`; return; }
   const p = partner();
-  if (!p) { el.innerHTML = `<h2 class="vt">Ensemble</h2><div class="empty">${emptyArt("rings")}<h3>Tu es seul·e dans « ${esc(s.name)} »</h3><p>Invite un·e ami·e avec ce lien. Dès que le lien est ouvert, vous pouvez jouer.</p><p class="code">${esc(s.invite_code)}</p><button class="btn gold" data-invite="${s.id}">Partager le lien d'invitation</button></div>`; return; }
+  if (!p) { el.innerHTML = `<h2 class="vt">Ensemble</h2><div class="empty">${emptyArt("rings")}<h3>Tu es seul·e dans « ${esc(s.name)} »</h3><p>Donne cette clé à ton ami·e : elle l'entre dans l'appli (ou ouvre le lien d'invitation) et vous pouvez jouer.</p>${keyBox(s)}</div>`; return; }
   const D = duoStats(p), name = dispName(p);
   const others = memberIds(s).filter(u => u !== S.user.id);
   const revealed = id => guessOf(S.user.id, p, id)?.revealed_at;
@@ -749,9 +749,9 @@ function renderPlus() {
   let h = `<h2 class="vt">Plus</h2><div class="plus">`;
   h += `<div class="card"><h3>Mes salons</h3>${S.salons.map(s => `<div class="salon"><div class="row" style="justify-content:space-between"><b>${esc(s.name)}</b>${s.id === salon()?.id ? `<span class="tag">Affiché</span>` : `<button type="button" class="btn link" data-usesalon="${s.id}">Afficher</button>`}</div><div class="hint">${memberIds(s).map(u => esc(nameOf(u))).join(", ")}</div>`
     + betBox(s)
-    + `<div class="row"><span class="code" aria-label="Code d'invitation">${esc(s.invite_code)}</span><button type="button" class="btn small gold" data-invite="${s.id}">Inviter</button>${s.owner_id === S.user.id ? `<button type="button" class="btn small ghost" data-renew="${s.id}">Nouveau code</button><button type="button" class="btn small ghost" data-rename="${s.id}">Renommer</button>` : ""}<button type="button" class="btn link" data-leave="${s.id}">Quitter</button></div></div>`).join("") || `<p class="hint">Aucun salon pour l'instant. Tu peux très bien noter seul·e : les salons servent seulement à comparer avec des ami·es.</p>`}
+    + `<div class="row"><span class="code" aria-label="Clé du salon">${esc(s.invite_code)}</span><button type="button" class="btn small ghost" data-copykey="${esc(s.invite_code)}">Copier la clé</button><button type="button" class="btn small gold" data-invite="${s.id}">Inviter</button>${s.owner_id === S.user.id ? `<button type="button" class="btn small ghost" data-renew="${s.id}">Nouvelle clé</button><button type="button" class="btn small ghost" data-rename="${s.id}">Renommer</button>` : ""}<button type="button" class="btn link" data-leave="${s.id}">Quitter</button></div></div>`).join("") || `<p class="hint">Aucun salon pour l'instant. Tu peux très bien noter seul·e : les salons servent seulement à comparer avec des ami·es.</p>`}
     <form class="field" id="createF"><label for="cName">Créer un salon</label><div class="row"><input id="cName" maxlength="40" placeholder="Ex. : Les accros du lundi" style="flex:1"><button class="btn small">Créer</button></div></form>
-    <form class="field" id="joinF"><label for="jCode">Rejoindre avec un code</label><div class="row"><input id="jCode" maxlength="12" placeholder="Ex. : K7PQ2MX" autocapitalize="characters" style="flex:1;text-transform:uppercase"><button class="btn small">Rejoindre</button></div></form></div>`;
+    <form class="field" id="joinF"><label for="jCode">Rejoindre avec une clé</label><div class="row"><input id="jCode" maxlength="12" placeholder="Ex. : K7PQ2MX" autocapitalize="characters" style="flex:1;text-transform:uppercase"><button class="btn small">Rejoindre</button></div></form></div>`;
   h += `<div class="card"><h3>Mon prénom</h3><form class="field" id="nameF"><label for="pName">Ce que voient les personnes de tes salons</label><div class="row"><input id="pName" maxlength="40" value="${esc(S.profile?.name)}" style="flex:1" required><button class="btn small">Enregistrer</button></div></form></div>`;
   const cust = customCrit();
   h += `<div class="card"><h3>Critères en plus</h3><p class="hint">Les dix critères de base sont toujours là. Coche ceux que tu veux noter en plus.</p><div class="xtr">${[...EXTRA, ...cust].map(([k, l, d]) => `<label><input type="checkbox" data-extra="${k}" ${ex.includes(k) ? "checked" : ""}><b>${esc(l)}${k.startsWith("c_") ? ` <span class="tag">perso</span>` : ""}</b><small>${esc(d)}</small>${k.startsWith("c_") ? `<button type="button" class="btn link small" data-cdel="${k}">Supprimer</button>` : ""}</label>`).join("")}</div>`
@@ -768,20 +768,20 @@ function renderPlus() {
 async function invite(id) {
   const s = S.salons.find(x => x.id === id); if (!s) return;
   const url = `${location.origin}/?invite=${encodeURIComponent(s.invite_code)}`;
-  const text = `Rejoins mon salon « ${s.name} » sur Drama notes pour comparer nos notes de K-dramas !`;
+  const text = `Rejoins mon salon « ${s.name} » sur Drama notes pour comparer nos notes de K-dramas ! Ouvre le lien, ou entre la clé ${s.invite_code} dans l'appli.`;
   if (navigator.share) { try { await navigator.share({ title: "Drama notes", text, url }); return; } catch (e) { if (e.name === "AbortError") return; } }
   try { await navigator.clipboard.writeText(`${text} ${url}`); toast("Lien d'invitation copié : colle-le dans un message."); }
   catch { await ask("Ton lien d'invitation", `${url} (code ${s.invite_code})`, "OK"); }
 }
 async function joinCode(code) {
   const s = await act(() => API.joinSalon(code), "Impossible de rejoindre le salon");
-  if (!s) { toast("Code inconnu : vérifie-le avec la personne qui te l'a envoyé."); return false; }
+  if (!s) { toast("Clé inconnue : vérifie-la avec la personne qui te l'a envoyée."); return false; }
   store.set("dn-salon", s.id); await loadAll(); render(); toast(`Bienvenue dans « ${s.name} » !`); return true;
 }
 document.addEventListener("submit", async e => {
   const f = e.target; if (!["createF", "joinF", "nameF", "critF"].includes(f.id)) return; e.preventDefault();
   try {
-    if (f.id === "createF") { const s = await act(() => API.createSalon($("cName").value), "Création impossible"); store.set("dn-salon", s.id); await loadAll(); render(); toast(`Salon « ${s.name} » créé. Invite tes ami·es !`, () => invite(s.id), "Inviter"); }
+    if (f.id === "createF") { const s = await act(() => API.createSalon($("cName").value), "Création impossible"); store.set("dn-salon", s.id); await loadAll(); render(); openSalons("ready", s.id); }
     if (f.id === "joinF") { const c = $("jCode").value.trim(); if (c) await joinCode(c); }
     if (f.id === "nameF") { const n = $("pName").value.trim().slice(0, 40); if (!n) return; S.profile = await act(() => API.saveProfile({ name: n })); S.names.set(S.user.id, n); toast("Prénom enregistré."); }
     if (f.id === "critF") {
@@ -934,7 +934,7 @@ document.addEventListener("change", e => { if (e.target.id === "importF" && e.ta
 
 // ---------- clics globaux ----------
 document.addEventListener("click", async e => {
-  const t = e.target.closest("[data-open],[data-add],[data-go],[data-ep1],[data-rank],[data-partner],[data-reveal],[data-peek],[data-betmode],[data-betyes],[data-betno],[data-oyclose],[data-invite],[data-renew],[data-rename],[data-leave],[data-usesalon],[data-export],[data-csv],[data-restore],[data-import],[data-untrash],[data-purge],[data-cdel],[data-logout],[data-delacc],[data-newkey],[data-keyok],[data-close]");
+  const t = e.target.closest("[data-salons],[data-copykey],[data-open],[data-add],[data-go],[data-ep1],[data-rank],[data-partner],[data-reveal],[data-peek],[data-betmode],[data-betyes],[data-betno],[data-oyclose],[data-invite],[data-renew],[data-rename],[data-leave],[data-usesalon],[data-export],[data-csv],[data-restore],[data-import],[data-untrash],[data-purge],[data-cdel],[data-logout],[data-delacc],[data-newkey],[data-keyok],[data-close]");
   if (!t) return;
   const ds = t.dataset;
   if (ds.ep1) { e.stopPropagation(); nextEp(Number(ds.ep1)); return; }
@@ -953,8 +953,10 @@ document.addEventListener("click", async e => {
   if ("oyclose" in ds) { store.set("dn-oy", new Date().toDateString()); return render(); }
   if (ds.betyes || ds.betno) { const id = ds.betyes || ds.betno; try { await act(() => API.answerBetOff(id, !!ds.betyes)); await loadAll(); render(); const now = S.salons.find(x => x.id === id); toast(ds.betno ? "Proposition retirée : le mode pari reste activé." : now?.bet_mode === false ? "Tout le monde a accepté : le mode pari est coupé." : "Accord enregistré. On attend les autres membres."); } catch {} return; }
   if (ds.invite) return invite(ds.invite);
+  if (ds.salons) return openSalons(ds.salons);
+  if (ds.copykey) { try { await navigator.clipboard.writeText(ds.copykey); toast("Clé copiée : colle-la dans un message."); } catch { toast(`La clé : ${ds.copykey}`); } return; }
   if (ds.usesalon) { store.set("dn-salon", ds.usesalon); return render(); }
-  if (ds.renew) { if (!(await ask("Changer le code ?", "L'ancien code et l'ancien lien ne marcheront plus. Les membres actuel·les restent.", "Changer"))) return; try { await act(() => API.renewCode(ds.renew)); await loadAll(); render(); toast("Nouveau code créé."); } catch {} return; }
+  if (ds.renew) { if (!(await ask("Changer la clé ?", "L'ancienne clé et l'ancien lien ne marcheront plus. Les membres actuel·les restent.", "Changer"))) return; try { await act(() => API.renewCode(ds.renew)); await loadAll(); render(); toast("Nouveau code créé."); } catch {} return; }
   if (ds.rename) { const s = S.salons.find(x => x.id === ds.rename); const n = await askText("Renommer le salon", "Nouveau nom", s.name); if (!n) return; try { await act(() => API.renameSalon(s.id, n.trim().slice(0, 40))); await loadAll(); render(); } catch {} return; }
   if (ds.leave) { const s = S.salons.find(x => x.id === ds.leave); if (!(await ask(`Quitter « ${s.name} » ?`, "Tu ne verras plus les notes de ce salon et ses membres ne verront plus les tiennes. Tes notes restent dans ta liste.", "Quitter"))) return; try { await act(() => API.leaveSalon(s.id)); await loadAll(); render(); toast("Tu as quitté le salon."); } catch {} return; }
   if ("export" in ds) return exportData();
@@ -984,18 +986,38 @@ document.addEventListener("click", async e => {
 });
 $("addBtn").addEventListener("click", openAdd);
 document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.("div.item[data-open]")) { e.preventDefault(); openFiche(e.target.dataset.open); } });
-// Choisir le salon affiché, depuis l'en-tête.
-$("salonPick").addEventListener("click", () => {
+// Fenêtre « Salons » : choisir le salon affiché, en créer un, en rejoindre un avec sa clé ; après une création, la clé à donner.
+function keyBox(s) { return `<div class="slkey"><small>Clé du salon</small><b class="code">${esc(s.invite_code)}</b><div class="row center"><button type="button" class="btn gold" data-invite="${s.id}">Envoyer l'invitation</button><button type="button" class="btn ghost" data-copykey="${esc(s.invite_code)}">Copier la clé</button></div></div>`; }
+function openSalons(mode = "", id = "") {
   let d = $("salonDlg");
   if (!d) { d = document.createElement("dialog"); d.id = "salonDlg"; d.setAttribute("aria-labelledby", "slT"); document.body.appendChild(d);
-    d.addEventListener("click", e => { const b = e.target.closest("[data-pick-salon]"); if (b) { store.set("dn-salon", b.dataset.pickSalon); d.close(); render(); } else if (e.target === d || e.target.closest("[data-slclose]")) d.close(); }); }
-  d.innerHTML = `<h2 id="slT">Salon affiché</h2><div class="slist">${S.salons.map(s => `<button type="button" class="chip" data-pick-salon="${s.id}" aria-pressed="${s.id === salon()?.id}">${esc(s.name)} <small>${memberIds(s).length} membre${memberIds(s).length > 1 ? "s" : ""}</small></button>`).join("")}</div><div class="row end"><button type="button" class="btn link" data-slclose data-go="plus">Gérer mes salons</button><button type="button" class="btn ghost" data-slclose>Fermer</button></div>`;
-  d.showModal();
-});
+    d.addEventListener("click", e => { const b = e.target.closest("[data-pick-salon]"); if (b) { store.set("dn-salon", b.dataset.pickSalon); d.close(); render(); } else if (e.target === d || e.target.closest("[data-slclose]")) d.close(); });
+    d.addEventListener("submit", async e => { e.preventDefault(); const f = e.target;
+      try {
+        if (f.id === "slCreate") { const s = await act(() => API.createSalon($("slName").value), "Création impossible"); store.set("dn-salon", s.id); await loadAll(); render(); openSalons("ready", s.id); }
+        if (f.id === "slJoin") { const c = $("slCode").value.trim(); if (!c) return; if (await joinCode(c)) d.close(); }
+      } catch {} }); }
+  const ready = mode === "ready" && S.salons.find(x => x.id === id);
+  if (ready) d.innerHTML = `<h2 id="slT">Ton salon est prêt !</h2><p class="hint">« ${esc(ready.name)} ». Donne cette clé à tes ami·es : elles et ils l'entrent dans l'appli avec « J'ai une clé ». Le lien d'invitation fait la même chose en un clic.</p>${keyBox(ready)}<div class="row end"><button type="button" class="btn ghost" data-slclose>Terminé</button></div>`;
+  else d.innerHTML = `<h2 id="slT">Salons</h2>${S.salons.length ? `<div class="slist">${S.salons.map(s => `<button type="button" class="chip" data-pick-salon="${s.id}" aria-pressed="${s.id === salon()?.id}">${esc(s.name)} <small>${memberIds(s).length} membre${memberIds(s).length > 1 ? "s" : ""}</small></button>`).join("")}</div>` : `<p class="hint">Un salon, c'est un groupe d'ami·es avec un classement commun et le jeu des cartes à retourner.</p>`}
+    <form id="slJoin" class="slbox${mode === "join" ? " hl" : ""}"><label for="slCode"><b>J'ai une clé</b><small>La clé de 7 lettres et chiffres que ton ami·e t'a donnée</small></label><div class="row"><input id="slCode" class="search" maxlength="12" placeholder="Ex. : K7PQ2MX" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase"><button class="btn">Rejoindre</button></div></form>
+    <form id="slCreate" class="slbox${mode === "create" ? " hl" : ""}"><label for="slName"><b>Créer un salon</b><small>Tu recevras une clé à donner à tes ami·es</small></label><div class="row"><input id="slName" class="search" maxlength="40" placeholder="Ex. : Les accros du lundi"><button class="btn gold">Créer</button></div></form>
+    <div class="row end">${S.salons.length ? `<button type="button" class="btn link" data-slclose data-go="plus">Gérer mes salons</button>` : ""}<button type="button" class="btn ghost" data-slclose>Fermer</button></div>`;
+  if (!d.open) d.showModal();
+  if (!ready) (mode === "create" ? $("slName") : mode === "join" ? $("slCode") : null)?.focus();
+}
+$("salonPick").addEventListener("click", () => openSalons());
 
 // ---------- connexion et premier lancement ----------
 // Page d'accueil : second bouton « Commencer », ouverture de la récupération, score du duo qui défile.
 document.querySelectorAll(".js-start").forEach(b => b.addEventListener("click", () => $("startBtn").click()));
+$("keyOpen")?.addEventListener("click", () => { $("kMsg").className = "hint"; $("kMsg").textContent = "Tu crées ensuite ton compte (ton prénom suffit) et tu arrives directement dans le salon."; $("keyDlg").showModal(); $("kCode").focus(); });
+$("kForm")?.addEventListener("submit", e => {
+  e.preventDefault(); const c = $("kCode").value.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  if (c.length === 16) { $("keyDlg").close(); $("recKey").value = $("kCode").value; $("recDlg").showModal(); $("recMsg").textContent = "Ça, c'est une clé de récupération de compte : touche « Retrouver »."; return; }
+  if (c.length < 5 || c.length > 12) { $("kMsg").textContent = "Une clé de salon fait 7 lettres et chiffres, par exemple K7PQ2MX."; $("kMsg").className = "hint bad"; return; }
+  store.set("dn-pending-code", c); $("keyDlg").close(); $("loginMsg").textContent = `Clé ${c} enregistrée : crée ton compte pour rejoindre le salon.`; $("startBtn").click();
+});
 $("recOpen").addEventListener("click", () => { $("recMsg").className = "hint"; $("recDlg").showModal(); $("recKey").focus(); });
 (function duoCount() {
   const a = $("duoA"), b = $("duoB"); if (!a || !("IntersectionObserver" in window)) return;
@@ -1020,7 +1042,9 @@ $("startBtn").addEventListener("click", async () => {
 $("recForm").addEventListener("submit", e => recoverFrom(e, "recKey", "recMsg"));
 async function recoverFrom(e, inp, msg) {
   e.preventDefault(); const k = $(inp).value.trim(), m = $(msg);
-  if (k.replace(/[^A-Za-z0-9]/g, "").length !== 16) { m.textContent = "Une clé fait 16 lettres et chiffres, par exemple K7PQ-2MXA-9RTB-HW4C."; m.className = "hint bad"; return; }
+  const kl = k.replace(/[^A-Za-z0-9]/g, "").length;
+  if (kl >= 5 && kl <= 12 && inp === "recKey") { m.textContent = "Ça ressemble à une clé de salon (7 caractères). Pour rejoindre un salon, ferme cette fenêtre et touche « J'ai une clé de salon »."; m.className = "hint bad"; return; }
+  if (kl !== 16) { m.textContent = "Une clé fait 16 lettres et chiffres, par exemple K7PQ-2MXA-9RTB-HW4C."; m.className = "hint bad"; return; }
   const b = e.target.querySelector("button"); b.disabled = true; m.textContent = "Recherche de ton compte…"; m.className = "hint";
   busy = true;
   try { await API.recover(k); busy = false; store.set("dn-recovered", "1"); if ($("recDlg").open) $("recDlg").close(); await onUser(await API.user(), true); }
@@ -1030,7 +1054,7 @@ async function recoverFrom(e, inp, msg) {
 // Écran de la clé de récupération : affichée une seule fois, à recopier ou télécharger.
 function showKey(key, then) {
   const o = $("onboard"); o.hidden = false; $("landing").hidden = true; $("app").hidden = true;
-  o.innerHTML = `<div class="card"><h2>Ta clé de récupération</h2><p>Ton compte vit dans ce navigateur. Cette clé est le <b>seul moyen</b> de le retrouver sur un autre téléphone, après avoir vidé ton navigateur, ou depuis l'appli installée sur l'écran d'accueil.</p><div class="keybox" id="keyTxt">${esc(key)}</div><div class="row"><button type="button" class="btn small gold" id="keyCopy">Copier</button><button type="button" class="btn small ghost" id="keyDl">Télécharger</button></div><p class="hint">Garde-la dans tes notes ou en capture d'écran, et ne la donne à personne : elle ouvre ton compte.</p><label class="ok"><input type="checkbox" id="keyOk"><span>Je l'ai mise en lieu sûr.</span></label><p class="hint bad" id="keyMsg" role="status"></p><button type="button" class="btn" id="keyGo" style="width:100%">Continuer</button></div>`;
+  o.innerHTML = `<div class="card"><h2>Ta clé de récupération</h2><p>Ton compte vit dans ce navigateur. Cette clé est le <b>seul moyen</b> de le retrouver sur un autre téléphone, après avoir vidé ton navigateur, ou depuis l'appli installée sur l'écran d'accueil.</p><div class="slkey" id="keyTxt">${esc(key)}</div><div class="row"><button type="button" class="btn small gold" id="keyCopy">Copier</button><button type="button" class="btn small ghost" id="keyDl">Télécharger</button></div><p class="hint">Garde-la dans tes notes ou en capture d'écran, et ne la donne à personne : elle ouvre ton compte.</p><label class="ok"><input type="checkbox" id="keyOk"><span>Je l'ai mise en lieu sûr.</span></label><p class="hint bad" id="keyMsg" role="status"></p><button type="button" class="btn" id="keyGo" style="width:100%">Continuer</button></div>`;
   $("keyCopy").onclick = async () => { try { await navigator.clipboard.writeText(key); toast("Clé copiée."); } catch { toast("Sélectionne la clé et copie-la à la main."); } };
   $("keyDl").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([`Drama notes · clé de récupération\n\n${key}\n\nPour retrouver ton compte : page d'accueil › « J'ai déjà un compte ».\nNe la donne à personne.\n`], { type: "text/plain" })); a.download = "drama-notes-cle.txt"; document.body.appendChild(a); a.click(); a.remove(); };
   $("keyGo").onclick = () => { if (!$("keyOk").checked) { $("keyMsg").textContent = "Coche la case une fois ta clé mise de côté."; return; } o.hidden = true; then(); };

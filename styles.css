@@ -411,3 +411,22 @@ dialog.sheetdlg{margin:auto auto 0;width:min(560px,100%);max-width:100%;border-r
 .sortlist{display:grid;gap:6px;margin-top:6px}.sortlist button{display:grid;text-align:left;gap:2px;border:0;cursor:pointer;background:var(--bg);color:var(--ink);border-radius:14px;padding:12px 14px;box-shadow:inset 0 0 0 1.5px var(--line);font:inherit}
 .sortlist b{font-size:15px}.sortlist small{color:var(--mute);font-size:12.5px}.sortlist [aria-pressed=true]{background:var(--ink);color:var(--card);box-shadow:none}.sortlist [aria-pressed=true] small{color:inherit;opacity:.75}
 #app .hme{margin:0;font:400 24px/1.1 "Bungee","Black Han Sans",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#app .top.compact .hme{font-size:19px}@media (min-width:900px){#app .hme{font-size:30px}}
+/* ---------- Petits téléphones ---------- */
+.fhead h2{overflow-wrap:anywhere}
+.slkey .code{white-space:nowrap;font-size:clamp(22px,8vw,34px)}
+@media (max-width:400px){
+  #app .salonpick,#app .hme{font-size:clamp(17px,5.6vw,22px)}
+  .top .brand{gap:6px;font-size:10px;letter-spacing:.1em}.top .brand span{font-size:10.5px}
+  .lkpis{gap:6px}.lkpis>div{padding:8px 9px}.lkpis b{font-size:19px}.lkpis small{font-size:10.5px;white-space:normal}
+  .seg{display:flex;width:100%}.seg button{flex:1;padding:8px 8px;font-size:13.5px}
+  .fhead{grid-template-columns:80px minmax(0,1fr) auto;gap:10px}.fhead h2{font-size:20px}
+}
+@media (max-width:340px){
+  .top .brand span{display:none}
+  .seg button{padding:8px 5px;font-size:12.5px}
+  .ltools .ltool.wide{padding:0 10px}.vtog button{width:32px}
+}
+@media (max-width:380px){#recOpen{padding:8px 12px!important;font-size:13px!important}#startBtn{font-size:16px!important;padding:13px 20px!important}}
+@media (max-width:380px){header.wrap{gap:8px}header.wrap>span{font-size:19px!important;white-space:nowrap}#recOpen{white-space:nowrap}}
+@media (max-width:380px){header.wrap{flex-wrap:wrap}}
+@media (max-width:480px){.betmode{flex-wrap:wrap}.betmode>.btn.link{flex-basis:100%;text-align:left;padding-left:0;min-height:0}}

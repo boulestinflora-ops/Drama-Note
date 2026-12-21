@@ -410,3 +410,4 @@ dialog.sheetdlg{margin:auto auto 0;width:min(560px,100%);max-width:100%;border-r
 .ltools .vtog{margin-left:auto}
 .sortlist{display:grid;gap:6px;margin-top:6px}.sortlist button{display:grid;text-align:left;gap:2px;border:0;cursor:pointer;background:var(--bg);color:var(--ink);border-radius:14px;padding:12px 14px;box-shadow:inset 0 0 0 1.5px var(--line);font:inherit}
 .sortlist b{font-size:15px}.sortlist small{color:var(--mute);font-size:12.5px}.sortlist [aria-pressed=true]{background:var(--ink);color:var(--card);box-shadow:none}.sortlist [aria-pressed=true] small{color:inherit;opacity:.75}
+#app .hme{margin:0;font:400 24px/1.1 "Bungee","Black Han Sans",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#app .top.compact .hme{font-size:19px}@media (min-width:900px){#app .hme{font-size:30px}}

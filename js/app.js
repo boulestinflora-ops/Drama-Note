@@ -230,7 +230,7 @@ function renderList() {
   const PL = { en_cours: "En cours", vu: "Vus", a_voir: "À voir", pause: "En pause", abandon: "Abandonnés" };
   const filt = (listP ? 1 : 0) + (listG ? 1 : 0);
   html += `<div class="lbar"><div class="stpills" role="tablist" aria-label="Statut">${tabs.map(([k]) => `<button type="button" role="tab" aria-selected="${k === listSt}" data-lst="${k}">${PL[k]} <b>${cnt[k]}</b></button>`).join("")}</div>
-    <div class="ltools"><label class="lsearch">${ICO.search}<input id="listQ" type="search" placeholder="Chercher" value="${esc(listQ)}" aria-label="Chercher dans mes dramas" autocomplete="off"></label><button type="button" class="ltool wide${filt ? " on" : ""}" data-lfilter>${ICO.sliders}<span>${filt ? `Filtres · ${filt}` : "Filtres"}</span></button>${listSt !== "en_cours" ? `<span class="vtog" role="group" aria-label="Affichage"><button type="button" data-lview="liste" aria-pressed="${listView === "liste"}" aria-label="Liste">${ICO.list}</button><button type="button" data-lview="grille" aria-pressed="${listView === "grille"}" aria-label="Grille">${ICO.grid}</button></span>` : ""}</div></div>`;
+    <label class="lsearch">${ICO.search}<input id="listQ" type="search" placeholder="Chercher" value="${esc(listQ)}" aria-label="Chercher dans mes dramas" autocomplete="off"></label><div class="ltools"><button type="button" class="ltool wide" data-lsort>${ICO.sort}<span>${SORTS.find(([k]) => k === listSort)?.[1] || "Récents"}</span></button><button type="button" class="ltool wide${filt ? " on" : ""}" data-lfilter>${ICO.sliders}<span>${filt ? `Filtres · ${filt}` : "Filtres"}</span></button>${listSt !== "en_cours" ? `<span class="vtog" role="group" aria-label="Affichage"><button type="button" data-lview="liste" aria-pressed="${listView === "liste"}" aria-label="Liste">${ICO.list}</button><button type="button" data-lview="grille" aria-pressed="${listView === "grille"}" aria-label="Grille">${ICO.grid}</button></span>` : ""}</div></div>`;
   const g = sortNotes(all.filter(n => (n.status || "a_voir") === listSt));
   if (!g.length) html += `<p class="hint">Aucun drama ne correspond.${filt || listQ ? ` <button type="button" class="btn link" data-lreset>Tout afficher</button>` : ""}</p>`;
   else if (listSt === "en_cours") {
@@ -254,21 +254,24 @@ function renderList() {
 }
 const ICO = {
   search: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>`,
+  sort: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3.5 16.5L7 20l3.5-3.5M17 20V4M13.5 7.5L17 4l3.5 3.5"/></svg>`,
   sliders: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>`,
   list: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".8"/><circle cx="4" cy="12" r=".8"/><circle cx="4" cy="18" r=".8"/></svg>`,
   grid: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>`,
   check: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`,
 };
 // Trier et filtrer : une seule fenêtre, pour garder l'écran léger.
-function openFilters() {
+function openFilters(mode = "filtres") {
   const live = liveNotes(), plats = [...new Set(live.flatMap(n => n.drama?.platforms || []))].sort(), genres = [...new Set(live.flatMap(n => genresOf(n.drama)))].sort((a, b) => a.localeCompare(b, "fr"));
   let d = $("filtDlg"); if (!d) { d = document.createElement("dialog"); d.id = "filtDlg"; d.className = "sheetdlg"; d.setAttribute("aria-labelledby", "fdT"); document.body.appendChild(d);
     d.addEventListener("click", e => { const b = e.target.closest("[data-fs],[data-fp],[data-fg],[data-fclose],[data-freset]"); if (e.target === d) return d.close(); if (!b) return; const x = b.dataset;
       if (x.fs) { listSort = x.fs; store.set("dn-sort", listSort); } if ("fp" in x) listP = x.fp === listP ? "" : x.fp; if ("fg" in x) listG = x.fg === listG ? "" : x.fg; if ("freset" in x) { listP = ""; listG = ""; }
-      if ("fclose" in x) return d.close(); renderList(); openFilters(); }); }
+      if ("fclose" in x) return d.close(); renderList(); if (x.fs) return d.close(); openFilters(d.dataset.mode); }); }
+  d.dataset.mode = mode;
   const chip = (attr, v, on) => `<button type="button" class="fchip" ${attr}="${esc(v)}" aria-pressed="${on}">${esc(v)}</button>`;
-  d.innerHTML = `<div class="grab" aria-hidden="true"></div><div class="dhead"><h2 id="fdT">Trier et filtrer</h2><button type="button" class="x" data-fclose aria-label="Fermer">✕</button></div>
-    <h3 class="fh">Trier par</h3><div class="fchips">${SORTS.map(([k, l]) => `<button type="button" class="fchip" data-fs="${k}" aria-pressed="${k === listSort}">${l}</button>`).join("")}</div>
+  const SD = { recent: "Les derniers modifiés d'abord", titre: "De A à Z", note: "Les mieux notés d'abord", annee: "Les plus récents d'abord" };
+  if (mode === "tri") { d.innerHTML = `<div class="grab" aria-hidden="true"></div><div class="dhead"><h2 id="fdT">Trier par</h2><button type="button" class="x" data-fclose aria-label="Fermer">✕</button></div><div class="sortlist">${SORTS.map(([k, l]) => `<button type="button" data-fs="${k}" aria-pressed="${k === listSort}"><b>${l === "Année" ? "Année de sortie" : l}</b><small>${SD[k]}</small></button>`).join("")}</div>`; if (!d.open) d.showModal(); return; }
+  d.innerHTML = `<div class="grab" aria-hidden="true"></div><div class="dhead"><h2 id="fdT">Filtres</h2><button type="button" class="x" data-fclose aria-label="Fermer">✕</button></div>
     ${plats.length > 1 ? `<h3 class="fh">Plateforme</h3><div class="fchips">${plats.map(x => chip("data-fp", x, x === listP)).join("")}</div>` : ""}
     ${genres.length > 1 ? `<h3 class="fh">Genre</h3><div class="fchips">${genres.map(x => chip("data-fg", x, x === listG)).join("")}</div>` : ""}
     <div class="row end">${listP || listG ? `<button type="button" class="btn ghost" data-freset>Effacer les filtres</button>` : ""}<button type="button" class="btn gold" data-fclose>Voir les dramas</button></div>`;
@@ -309,11 +312,12 @@ async function trashNote(id) {
   document.addEventListener("contextmenu", e => { const t = e.target.closest("#v-liste [data-qa]"); if (t) { e.preventDefault(); quickMenu(t.dataset.qa); } });
 }
 document.addEventListener("click", e => {
-  const b = e.target.closest("#v-liste [data-lst],#v-liste [data-lview],#v-liste [data-lsearch],#v-liste [data-lfilter],#v-liste [data-lreset],#v-liste [data-qahint]"); if (!b) return; const x = b.dataset;
+  const b = e.target.closest("#v-liste [data-lst],#v-liste [data-lview],#v-liste [data-lsearch],#v-liste [data-lfilter],#v-liste [data-lsort],#v-liste [data-lreset],#v-liste [data-qahint]"); if (!b) return; const x = b.dataset;
   if (x.lst) { listSt = x.lst; store.set("dn-liststatus", listSt); }
   if (x.lview) { listView = x.lview; store.set("dn-listview", listView); }
   if ("lsearch" in x) { searchOpen = !(searchOpen || listQ); if (!searchOpen) listQ = ""; }
   if ("lfilter" in x) return openFilters();
+  if ("lsort" in x) return openFilters("tri");
   if ("lreset" in x) { listQ = ""; listP = ""; listG = ""; searchOpen = false; }
   if ("qahint" in x) store.set("dn-qahint", "1");
   renderList();

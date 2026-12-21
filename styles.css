@@ -312,3 +312,11 @@ h2.vt{font-size:28px}.empty h3,.plus h3{font-size:19px}h3{letter-spacing:.01em}
 .tabs a.dot::after{top:2px;left:calc(50% + 12px)}
 @media (prefers-reduced-motion:reduce){.tabs a i{transition:none}}
 :root{--tabs:74px}.tabs a{min-height:0}
+/* Couleurs des cartes du menu : rose et vert en alternance, Classement doré au centre */
+.tabs a{--tb:light-dark(#fbe9ee,#3a1520);--ti:#d4224c;--tl:light-dark(#f3c9d3,#5c2433);--t1:#e0294f;--t2:#8f1636}
+.tabs a[data-tab=ensemble],.tabs a[data-tab=stats]{--tb:light-dark(#e6f3ef,#10302a);--ti:light-dark(#2f7f6f,#6cc3ad);--tl:light-dark(#bfe0d6,#1f4c44);--t1:#3a9a86;--t2:#1f4c44}
+.tabs a[data-tab=classement]{--tb:light-dark(#fdf1dc,#3a2a0c);--ti:light-dark(#c0851d,#f2c45a);--tl:light-dark(#f2d9a6,#5c4416);--t1:#f2b33a;--t2:#b5651d}
+.tabs a i{background:var(--tb);color:var(--ti);box-shadow:inset 0 0 0 1.5px var(--tl)}
+.tabs a[aria-current=page]{color:var(--t2)}
+.tabs a[aria-current=page] i{background:radial-gradient(circle at 50% 36%,#ffffff40,transparent 50%),linear-gradient(160deg,var(--t1),var(--t2));color:#fff}
+@media (prefers-color-scheme:dark){.tabs a[aria-current=page]{color:var(--t1)}}

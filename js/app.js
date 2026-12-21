@@ -173,7 +173,7 @@ function renderRank() {
   if (mode === "salon" && s) {
     const shown = new Set(all.map(x => x.id)), hid = new Map();
     for (const p of hiddenFor()) if (!shown.has(p.tmdb_id)) hid.set(p.tmdb_id, (hid.get(p.tmdb_id) || { d: p.drama, n: 0 })), hid.get(p.tmdb_id).n++;
-    if (hid.size) body += `<h3 class="group">🃏 Notes cachées par le mode pari · ${hid.size}</h3><p class="hint">Retourne la carte dans Ensemble (avec ou sans pari) pour voir ces notes.</p><ul class="list">${[...hid].map(([id, h]) => `<li><button type="button" class="item norank" data-go="ensemble">${poster(h.d)}<span><span class="t">${esc(h.d?.title)}</span><span class="s">${h.n} note${h.n > 1 ? "s" : ""} à découvrir</span></span><span class="score">?</span></button></li>`).join("")}</ul>`;
+    if (hid.size) body += `<h3 class="group">🃏 Notes cachées par le mode pari · ${hid.size}</h3><p class="hint">Retourne la carte dans Le salon (avec ou sans pari) pour voir ces notes.</p><ul class="list">${[...hid].map(([id, h]) => `<li><button type="button" class="item norank" data-go="ensemble">${poster(h.d)}<span><span class="t">${esc(h.d?.title)}</span><span class="s">${h.n} note${h.n > 1 ? "s" : ""} à découvrir</span></span><span class="score">?</span></button></li>`).join("")}</ul>`;
   }
   const keep = document.activeElement?.id === "rankQ";
   $("v-classement").innerHTML = `<h2 class="vt">Classement</h2>${oneYearCard()}${seg}${!s ? `<div class="card"><b>Envie de comparer ?</b> Crée un salon ou rejoins celui d'un·e ami·e pour un classement commun. <div class="row"><button class="btn small gold" data-salons="create">Créer un salon</button><button class="btn small" data-salons="join">J'ai une clé</button></div></div>` : ""}${body}`;
@@ -829,11 +829,11 @@ function badgesHtml(D) {
 }
 function renderDuo() {
   const s = salon(), el = $("v-ensemble");
-  if (!s) { el.innerHTML = `<h2 class="vt">Ensemble</h2><div class="empty">${emptyArt("dice")}<h3>Le jeu se joue à deux</h3><p>Crée un salon et envoie sa clé à un·e ami·e, ou entre la clé que l'on t'a donnée.</p><div class="row center"><button class="btn gold" data-salons="create">Créer un salon</button><button class="btn" data-salons="join">J'ai une clé</button></div></div>`; return; }
+  if (!s) { el.innerHTML = `<h2 class="vt">Le salon</h2><div class="empty">${emptyArt("dice")}<h3>Le jeu se joue à deux</h3><p>Crée un salon et envoie sa clé à un·e ami·e, ou entre la clé que l'on t'a donnée.</p><div class="row center"><button class="btn gold" data-salons="create">Créer un salon</button><button class="btn" data-salons="join">J'ai une clé</button></div></div>`; return; }
   const p = partner();
-  if (!p) { el.innerHTML = `<h2 class="vt">Ensemble</h2><div class="empty">${emptyArt("rings")}<h3>Tu es seul·e dans « ${esc(s.name)} »</h3><p>Donne cette clé à ton ami·e : elle l'entre dans l'appli (ou ouvre le lien d'invitation) et vous pouvez jouer.</p>${keyBox(s)}</div>`; return; }
+  if (!p) { el.innerHTML = `<h2 class="vt">Le salon</h2><div class="empty">${emptyArt("rings")}<h3>Tu es seul·e dans « ${esc(s.name)} »</h3><p>Donne cette clé à ton ami·e : elle l'entre dans l'appli (ou ouvre le lien d'invitation) et vous pouvez jouer.</p>${keyBox(s)}</div>`; return; }
   const D = duoStats(p), name = dispName(p), others = memberIds(s).filter(u => u !== S.user.id);
-  let h = `<h2 class="vt">Ensemble</h2>`;
+  let h = `<h2 class="vt">Le salon</h2>`;
   if (others.length > 1) h += `<div class="who" role="group" aria-label="Jouer avec"><span class="lab2">Jouer avec</span>${others.map(u => `<button type="button" data-partner="${u}" aria-pressed="${u === p}">${esc(dispName(u))}</button>`).join("")}</div>`;
   h += betLine(s);
   if (!D.betOn && s.bet_mode !== false) h += `<p class="hint">Vos notes se voient quand même directement : vous partagez aussi un salon où le mode pari est coupé.</p>`;
@@ -1067,7 +1067,7 @@ function renderPlus() {
   const ex = S.meta?.extras || [], trash = [...S.notes.values()].filter(n => n.extra?.trashed_at).sort((a, b) => String(b.extra.trashed_at).localeCompare(String(a.extra.trashed_at)));
   let h = `<h2 class="vt">Plus</h2><div class="plus">`;
   if (S.myCode) h += `<div class="card"><h3>Mon code</h3>${myCodeBox()}</div>`;
-  if (v7()) h += `<div class="card"><div class="tog"><div><b>Partager ma progression</b><small>Tes ami·es de salon voient l'épisode où tu en es dans tes dramas en cours (pour « La course » dans Ensemble). Jamais tes notes.</small></div><button type="button" class="sw2" role="switch" aria-checked="${shareProg()}" aria-label="Partager ma progression" data-shareprog="${shareProg() ? "0" : "1"}"><i></i></button></div></div>`;
+  if (v7()) h += `<div class="card"><div class="tog"><div><b>Partager ma progression</b><small>Tes ami·es de salon voient l'épisode où tu en es dans tes dramas en cours (pour « La course » dans Le salon). Jamais tes notes.</small></div><button type="button" class="sw2" role="switch" aria-checked="${shareProg()}" aria-label="Partager ma progression" data-shareprog="${shareProg() ? "0" : "1"}"><i></i></button></div></div>`;
   h += `<div class="card"><h3>Mes salons</h3>${S.salons.map(s => `<div class="salon"><div class="row" style="justify-content:space-between"><b>${esc(s.name)}</b>${s.id === salon()?.id ? `<span class="tag">Affiché</span>` : `<button type="button" class="btn link" data-usesalon="${s.id}">Afficher</button>`}</div><div class="hint">${memberIds(s).map(u => esc(nameOf(u))).join(", ")}</div>`
     + betBox(s)
     + `<div class="row"><span class="code" aria-label="Clé du salon">${esc(s.invite_code)}</span><button type="button" class="btn small ghost" data-copykey="${esc(s.invite_code)}">Copier la clé</button><button type="button" class="btn small gold" data-invite="${s.id}">Inviter</button>${v4() ? `<button type="button" class="btn small ghost" data-addcode="${s.id}">Ajouter avec un code</button>` : ""}${s.owner_id === S.user.id ? `<button type="button" class="btn small ghost" data-renew="${s.id}">Nouvelle clé</button><button type="button" class="btn small ghost" data-rename="${s.id}">Renommer</button>` : ""}<button type="button" class="btn link" data-leave="${s.id}">Quitter</button></div></div>`).join("") || `<p class="hint">Aucun salon pour l'instant. Tu peux très bien noter seul·e : les salons servent seulement à comparer avec des ami·es.</p>`}

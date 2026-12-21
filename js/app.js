@@ -1,4 +1,4 @@
-// Drama notes · version publique : l'interface.
+// Watch & Note (anciennement Drama notes) · version publique : l'interface.
 // Les données passent toutes par window.DN_API (js/api.js pour Supabase, js/api-demo.js pour la démo).
 "use strict";
 (function () {
@@ -1021,7 +1021,7 @@ async function bilanImage() {
   const text = (t, s, y, c = "#ffe3ea", w = 700) => { x.fillStyle = c; x.font = `${w} ${s}px "Lexend", sans-serif`; x.fillText(t, 90, y); };
   x.fillStyle = g; x.fillRect(0, 0, 1080, 1350);
   if (x.roundRect) { x.fillStyle = "#fff"; x.beginPath(); x.roundRect(60, 60, 960, 1230, 48); x.globalAlpha = .08; x.fill(); x.globalAlpha = 1; }
-  text("DRAMA NOTES", 34, 160, "#f2c45a", 800); title(`Mon année ${B.y}`, 96, 270);
+  text("WATCH & NOTE", 34, 160, "#f2c45a", 800); title(`Mon année ${B.y}`, 96, 270);
   const k = [[B.fin.length, "dramas finis"], [B.eps, "épisodes"], [fmt(B.avg), "de moyenne"]];
   k.forEach(([v, l], i) => { const X = 90 + i * 310; x.fillStyle = "#f2c45a"; x.font = '110px "Bungee", "Black Han Sans", sans-serif'; x.fillText(String(v), X, 470); x.fillStyle = "#ffe3ea"; x.font = '700 34px "Lexend", sans-serif'; x.fillText(l, X, 520); });
   if (B.top.length) {
@@ -1032,7 +1032,7 @@ async function bilanImage() {
   }
   if (B.genre) text(`Genre préféré : ${B.genre}`, 40, B.top.length ? 590 : 1050, "#ffe3ea", 700);
   text("Note tes dramas sur drama-note.vercel.app", 30, 1262, "#ffd6de", 700);
-  const blob = await new Promise(r => cv.toBlob(r, "image/png")), file = new File([blob], `drama-notes-${B.y}.png`, { type: "image/png" });
+  const blob = await new Promise(r => cv.toBlob(r, "image/png")), file = new File([blob], `watch-and-note-${B.y}.png`, { type: "image/png" });
   if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: `Mon année ${B.y} en dramas` }); return; } catch (e) { if (e.name === "AbortError") return; } }
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   toast("Image téléchargée : partage-la où tu veux !");
@@ -1091,8 +1091,8 @@ function renderPlus() {
 async function invite(id) {
   const s = S.salons.find(x => x.id === id); if (!s) return;
   const url = `${location.origin}/?invite=${encodeURIComponent(s.invite_code)}`;
-  const text = `Rejoins mon salon « ${s.name} » sur Drama notes pour comparer nos notes de K-dramas ! Ouvre le lien, ou entre la clé ${s.invite_code} dans l'appli.`;
-  if (navigator.share) { try { await navigator.share({ title: "Drama notes", text, url }); return; } catch (e) { if (e.name === "AbortError") return; } }
+  const text = `Rejoins mon salon « ${s.name} » sur Watch & Note pour comparer nos notes de dramas et de séries ! Ouvre le lien, ou entre la clé ${s.invite_code} dans l'appli.`;
+  if (navigator.share) { try { await navigator.share({ title: "Watch & Note", text, url }); return; } catch (e) { if (e.name === "AbortError") return; } }
   try { await navigator.clipboard.writeText(`${text} ${url}`); toast("Lien d'invitation copié : colle-le dans un message."); }
   catch { await ask("Ton lien d'invitation", `${url} (code ${s.invite_code})`, "OK"); }
 }
@@ -1128,21 +1128,21 @@ function download(name, text, type) {
 const today = () => new Date().toISOString().slice(0, 10);
 function exportData() {
   const me = S.user.id;
-  const data = { app: "Drama notes", format: 2, exporte_le: new Date().toISOString(), compte: { prenom: S.profile?.name }, criteres_en_plus: S.meta?.extras || [], criteres_perso: S.meta?.custom || [], tier_list: S.meta?.tiers || {},
+  const data = { app: "Watch & Note", format: 2, exporte_le: new Date().toISOString(), compte: { prenom: S.profile?.name }, criteres_en_plus: S.meta?.extras || [], criteres_perso: S.meta?.custom || [], tier_list: S.meta?.tiers || {},
     notes: [...S.notes.values()], mis_en_commun: S.published.filter(p => p.user_id === me), paris: S.guesses.filter(g => g.user_id === me),
     salons: S.salons.map(s => ({ nom: s.name, code: s.invite_code })) };
-  download(`drama-notes-${today()}.json`, JSON.stringify(data, null, 2), "application/json");
+  download(`watch-and-note-${today()}.json`, JSON.stringify(data, null, 2), "application/json");
 }
 function exportCsv() {
   const crit = [...BASE, ...EXTRA, ...customCrit()], q = v => { const s = v == null ? "" : String(v); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const n2 = v => (num(v) ? String(v).replace(".", ",") : "");
   const head = ["Titre", "Titre original", "Année", "Statut", "Épisode", "Épisodes", "Vu le", "Moyenne", "Note d'ensemble", ...crit.map(c => c[1]), "Genres", "Plateformes", "Revisionnages"];
   const rows = liveNotes().map(n => [n.drama?.title, n.drama?.original, n.drama?.year, statLabel(n.status), n.ep, n.drama?.episodes, n.seen_at ? n.seen_at.slice(0, 10) : "", n2(avgOf(n)), n2(n.global), ...crit.map(c => n2(n.crit?.[c[0]])), (n.drama?.genres || []).join(", "), (n.drama?.platforms || []).join(", "), (n.extra?.rewatches || []).length || ""]);
-  download(`drama-notes-${today()}.csv`, "\ufeff" + [head, ...rows].map(r => r.map(q).join(";")).join("\r\n"), "text/csv");
+  download(`watch-and-note-${today()}.csv`, "\ufeff" + [head, ...rows].map(r => r.map(q).join(";")).join("\r\n"), "text/csv");
 }
 // Restaurer une sauvegarde JSON : les dramas du fichier remplacent ceux du même titre dans ta liste.
 async function restoreFile(file) {
-  let data; try { data = JSON.parse(await file.text()); } catch { toast("Ce fichier n'est pas une sauvegarde Drama notes."); return; }
+  let data; try { data = JSON.parse(await file.text()); } catch { toast("Ce fichier n'est pas une sauvegarde Watch & Note."); return; }
   const rows = (Array.isArray(data?.notes) ? data.notes : []).filter(n => Number.isInteger(Number(n?.tmdb_id)) && n.drama?.title).map(n => clean({ ...n, tmdb_id: Number(n.tmdb_id), extra: n.extra || {} }));
   if (!rows.length) { toast("Aucun drama trouvé dans ce fichier."); return; }
   const same = rows.filter(r => S.notes.has(r.tmdb_id)).length;
@@ -1188,7 +1188,7 @@ function importItems(name, text) {
     });
     return { kind: "la version d'Audrey", items, custom };
   }
-  if (data && Array.isArray(data.notes)) return { kind: "une sauvegarde Drama notes", backup: data, items: [] };
+  if (data && Array.isArray(data.notes)) return { kind: "une sauvegarde Watch & Note", backup: data, items: [] };
   const rows = /\.(csv|tsv)$/i.test(name) || /[;,]/.test(text.split("\n")[0]) ? parseCsv(text) : null;
   if (rows && rows.length > 1 && rows[0].some(h => /^titre$|^title$/i.test(h.trim()))) {
     const head = rows[0].map(h => foldT(h.trim())), col = n => head.findIndex(h => h === n);
@@ -1329,8 +1329,8 @@ function myCodeBox() {
   return `<div class="slkey mine"><small>Mon code</small><b class="code">${esc(fmtCode(S.myCode))}</b><p class="hint">Donne-le à tes ami·es : elles et ils pourront t'ajouter à leurs salons.</p><div class="row center"><button type="button" class="btn gold" data-sharecode>Partager mon code</button><button type="button" class="btn ghost" data-copykey="${esc(fmtCode(S.myCode))}">Copier</button></div></div>`;
 }
 async function shareCode() {
-  const text = `Ajoute-moi à ton salon Drama notes avec mon code : ${fmtCode(S.myCode)}`;
-  if (navigator.share) { try { await navigator.share({ title: "Drama notes", text }); return; } catch (e) { if (e.name === "AbortError") return; } }
+  const text = `Ajoute-moi à ton salon Watch & Note avec mon code : ${fmtCode(S.myCode)}`;
+  if (navigator.share) { try { await navigator.share({ title: "Watch & Note", text }); return; } catch (e) { if (e.name === "AbortError") return; } }
   try { await navigator.clipboard.writeText(text); toast("Code copié : colle-le dans un message."); } catch { toast(`Ton code : ${fmtCode(S.myCode)}`); }
 }
 // Ajouter quelqu'un à un salon avec son code public.
@@ -1455,7 +1455,7 @@ function showKey(key, then) {
   const o = $("onboard"); o.hidden = false; $("landing").hidden = true; $("app").hidden = true;
   o.innerHTML = `<div class="card"><h2>Ta clé de récupération</h2><p>Ton compte vit dans ce navigateur. Cette clé est le <b>seul moyen</b> de le retrouver sur un autre téléphone, après avoir vidé ton navigateur, ou depuis l'appli installée sur l'écran d'accueil.</p><div class="slkey" id="keyTxt">${esc(key)}</div><div class="row"><button type="button" class="btn small gold" id="keyCopy">Copier</button><button type="button" class="btn small ghost" id="keyDl">Télécharger</button></div><p class="hint">Garde-la dans tes notes ou en capture d'écran, et ne la donne à personne : elle ouvre ton compte.</p><label class="ok"><input type="checkbox" id="keyOk"><span>Je l'ai mise en lieu sûr.</span></label><p class="hint bad" id="keyMsg" role="status"></p><button type="button" class="btn" id="keyGo" style="width:100%">Continuer</button></div>`;
   $("keyCopy").onclick = async () => { try { await navigator.clipboard.writeText(key); toast("Clé copiée."); } catch { toast("Sélectionne la clé et copie-la à la main."); } };
-  $("keyDl").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([`Drama notes · clé de récupération\n\n${key}\n\nPour retrouver ton compte : page d'accueil › « J'ai déjà un compte ».\nNe la donne à personne.\n`], { type: "text/plain" })); a.download = "drama-notes-cle.txt"; document.body.appendChild(a); a.click(); a.remove(); };
+  $("keyDl").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([`Watch & Note · clé de récupération\n\n${key}\n\nPour retrouver ton compte : page d'accueil › « J'ai déjà un compte ».\nNe la donne à personne.\n`], { type: "text/plain" })); a.download = "drama-notes-cle.txt"; document.body.appendChild(a); a.click(); a.remove(); };
   $("keyGo").onclick = () => { if (!$("keyOk").checked) { $("keyMsg").textContent = "Coche la case une fois ta clé mise de côté."; return; } o.hidden = true; then(); };
 }
 function showOnboard() {

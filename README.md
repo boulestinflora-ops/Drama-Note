@@ -1,4 +1,4 @@
-# Drama notes — version publique
+# Watch & Note (anciennement Drama notes) — version publique
 
 Appli web installable (PWA) pour noter ses K-dramas et jouer à deux.
 Sans étape de compilation : des fichiers statiques + une petite fonction Vercel.

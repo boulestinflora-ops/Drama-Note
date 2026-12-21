@@ -324,3 +324,30 @@ h2.vt{font-size:28px}.empty h3,.plus h3{font-size:19px}h3{letter-spacing:.01em}
 .tabs a,.tabs a[data-tab=ensemble],.tabs a[data-tab=stats],.tabs a[data-tab=classement]{--tb:light-dark(#d9f6ea,#0c3428);--ti:light-dark(#0e9a70,#3fe0ad);--tl:light-dark(#93e3c4,#17604a);--t1:#19c48f;--t2:#0b6e52}
 .tabs a[data-tab=classement]{--tb:light-dark(#fdf1dc,#3a2a0c);--ti:light-dark(#c0851d,#f2c45a);--tl:light-dark(#f2d9a6,#5c4416);--t1:#f2b33a;--t2:#b5651d}
 .tabs a{white-space:nowrap;font-size:11px;letter-spacing:-.01em}@media (max-width:360px){.tabs a{font-size:10px}}
+/* ---------- En-tête de l'appli ---------- */
+#app .top{position:sticky;overflow:hidden;isolation:isolate;align-items:flex-end;padding:calc(18px + env(safe-area-inset-top)) 18px 18px;min-height:118px;box-sizing:border-box;
+  background:radial-gradient(circle at 85% 0,#ff5d84 0,transparent 55%),linear-gradient(135deg,#d4224c,#8f1636 70%,#6e0f2a);box-shadow:inset 0 0 0 2px #ffffff26,0 10px 26px rgba(143,22,54,.25);transition:min-height .25s,padding .25s}
+#app .top::before{content:"";position:absolute;inset:7px;border:1.5px solid #ffffff38;border-radius:18px;pointer-events:none;z-index:-1}
+.top .hk{position:absolute;right:-10px;top:-18px;z-index:-1;font:400 96px/1 "Black Han Sans",sans-serif;color:#ffffff17;letter-spacing:-.02em;pointer-events:none;white-space:nowrap;transition:font-size .25s,top .25s}
+.top .brand{display:flex;gap:8px;align-items:baseline;color:#ffd6de;text-decoration:none;font:800 11px/1 "Lexend",sans-serif;letter-spacing:.14em;text-transform:uppercase;margin:0 0 6px}
+.top .brand span{font:400 12px/1 "Black Han Sans",sans-serif;letter-spacing:.08em;color:#f2c45a}
+#app .salonpick{font:400 24px/1.1 "Bungee","Black Han Sans",sans-serif;max-width:64vw}
+#app .salonpick.none{font:800 16px/1.2 "Lexend",sans-serif;color:#f2c45a}
+.hsub{margin:5px 0 0;color:#ffd6de;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:64vw}
+.hsub:empty{display:none}
+#app .top #addBtn{align-self:center}
+#app .top.compact{min-height:0;padding-top:calc(10px + env(safe-area-inset-top));padding-bottom:10px}
+#app .top.compact .hk{font-size:56px;top:-8px}
+#app .top.compact .hsub,#app .top.compact .brand span{display:none}
+#app .top.compact .salonpick{font-size:19px}
+@media (min-width:900px){#app .top{min-height:136px;padding:24px 30px}.top .hk{font-size:130px;right:10px;top:-26px}#app .salonpick{font-size:30px}}
+@media (prefers-reduced-motion:reduce){#app .top,.top .hk{transition:none}}
+#app .top{display:block;min-height:128px}
+#app .top .tl{padding-right:0}
+#app .top #addBtn{position:absolute;top:calc(14px + env(safe-area-inset-top));right:14px}
+#app .top .brand{min-height:36px;align-items:center;margin:0 110px 4px 0}
+#app .salonpick,.hsub{max-width:100%}
+.top .hk{top:auto;bottom:-20px;right:12px;font-size:88px;color:#ffffff1c}
+#app .top.compact{min-height:0}#app .top.compact .brand{min-height:30px;margin-bottom:0}#app .top.compact #addBtn{top:calc(8px + env(safe-area-inset-top))}
+#app .top.compact .hk{font-size:50px;bottom:-12px;top:auto}
+@media (min-width:900px){#app .top{min-height:140px}.top .hk{font-size:120px;bottom:-28px;top:auto;right:30px}#app .top #addBtn{top:24px;right:28px}}

@@ -111,7 +111,7 @@ function render() {
   const v = view();
   for (const x of VIEWS) $("v-" + x).hidden = x !== v;
   document.querySelectorAll(".tabs a").forEach(a => { if (a.dataset.tab === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-  const s = salon(); $("salonPick").hidden = false; $("salonPick").textContent = s ? s.name : "+ Créer ou rejoindre un salon"; $("salonPick").classList.toggle("none", !s);
+  const s = salon(); { const n = memberIds(s).length, nm = S.profile?.name; $("hsub").textContent = s ? `${n} membre${n > 1 ? "s" : ""}${s.bet_mode !== false && v2() ? " · mode pari" : ""}${nm ? ` · Bonjour ${nm} !` : ""}` : nm ? `Bonjour ${nm} ! Tes notes, rien qu'à toi.` : ""; } $("salonPick").hidden = false; $("salonPick").textContent = s ? s.name : "+ Créer ou rejoindre un salon"; $("salonPick").classList.toggle("none", !s);
   for (const x of S.salons) { const m = (x.members || []).find(m => m.user_id === S.user.id), k = "dn-added-" + x.id; if (m?.added_by && m.added_by !== S.user.id && !store.get(k)) { store.set(k, "1"); setTimeout(() => toast(`${nameOf(m.added_by)} t'a ajouté·e au salon « ${x.name} ».`, () => { store.set("dn-salon", x.id); location.hash = "plus"; }, "Voir"), 900); break; } }
   const pv = pendingVotes(); document.querySelector('.tabs a[data-tab="ensemble"]')?.classList.toggle("dot", pv.length > 0);
   for (const x of pv) { const k = "dn-votetoast-" + x.id + "-" + votesOf(x).length; if (!sessionStorage.getItem(k)) { try { sessionStorage.setItem(k, "1"); } catch {} setTimeout(() => toast(`« ${x.name} » : proposition de couper le mode pari. Ta réponse ?`, () => { store.set("dn-salon", x.id); location.hash = "ensemble"; render(); }, "Répondre"), 600); break; } }
@@ -1034,6 +1034,8 @@ function openSalons(mode = "", id = "") {
   if (!ready) (mode === "create" ? $("slName") : mode === "join" ? $("slCode") : null)?.focus();
 }
 $("salonPick").addEventListener("click", () => openSalons());
+// En-tête : grand en haut de page, plus compact dès qu'on fait défiler.
+{ let on = false; addEventListener("scroll", () => { const c = scrollY > 60; if (c !== on) { on = c; document.querySelector("#app .top")?.classList.toggle("compact", c); } }, { passive: true }); }
 
 // ---------- connexion et premier lancement ----------
 // Page d'accueil : second bouton « Commencer », ouverture de la récupération, score du duo qui défile.

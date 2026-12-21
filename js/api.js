@@ -54,19 +54,20 @@
     },
     async loadAll() {
       const v = await this.version();
-      const [profile, meta, notes, salons, profiles, published, guesses, index, tiers, votes] = await Promise.all([
+      const [profile, meta, notes, salons, profiles, published, guesses, index, tiers, votes, myCode] = await Promise.all([
         one(sb.from("profiles").select("*").eq("id", uid).maybeSingle()),
         one(sb.from("user_meta").select("*").eq("user_id", uid).maybeSingle()),
         all(() => sb.from("notes").select("*").eq("user_id", uid).order("tmdb_id")),
-        one(sb.from("salons").select("*, members(user_id, joined_at)").order("created_at")),
+        one(sb.from("salons").select(v >= 4 ? "*, members(user_id, joined_at, added_by)" : "*, members(user_id, joined_at)").order("created_at")),
         all(() => sb.from("profiles").select("id, name").order("id")),
         all(() => sb.from("published").select("*").order("user_id").order("tmdb_id")),
         all(() => sb.from("guesses").select("*").order("user_id").order("target_id").order("tmdb_id")),
         v >= 2 ? one(sb.rpc("published_index")) : Promise.resolve(null),
         v >= 3 ? one(sb.rpc("visible_tiers")) : v >= 2 ? one(sb.from("shared_tiers").select("*")) : Promise.resolve([]),
         v >= 3 ? one(sb.from("bet_votes").select("*")) : Promise.resolve([]),
+        v >= 4 ? one(sb.rpc("my_code")) : Promise.resolve(null),
       ]);
-      return { version: v, profile, meta, notes, salons, profiles, published, guesses, index, sharedTiers: tiers, votes };
+      return { version: v, profile, meta, notes, salons, profiles, published, guesses, index, sharedTiers: tiers, votes, myCode };
     },
     async saveProfile(patch) { return one(sb.from("profiles").upsert({ id: uid, ...patch }).select().single()); },
     async saveMeta(patch) { return one(sb.from("user_meta").upsert({ user_id: uid, ...patch }).select().single()); },
@@ -95,6 +96,7 @@
     async importNotes(rows) {
       for (let i = 0; i < rows.length; i += 200) fail((await sb.from("notes").upsert(rows.slice(i, i + 200).map(r => ({ ...r, user_id: uid })))).error, "La restauration a échoué.");
     },
+    async addByCode(salon, code) { return one(sb.rpc("add_member_by_code", { p_salon: salon, p_code: code })); },
     async createSalon(name) { return one(sb.rpc("create_salon", { p_name: name })); },
     async joinSalon(code) { const s = await one(sb.rpc("join_salon", { p_code: code })); return s && s.id ? s : null; },
     async leaveSalon(id) { fail((await sb.from("members").delete().eq("salon_id", id).eq("user_id", uid)).error); },

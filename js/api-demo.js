@@ -42,6 +42,8 @@
   let S; try { S = JSON.parse(localStorage.getItem(KEY)) || seed(); } catch { S = seed(); }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
   const me = () => S.session;
+  // Code public (fixe) de chaque compte de la démo.
+  function myCode(u) { S.codes = S.codes || {}; if (!S.codes[u]) { const a = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; S.codes[u] = Array.from({ length: 8 }, () => a[Math.floor(Math.random() * a.length)]).join(""); save(); } return S.codes[u]; }
   const mySalons = u => S.members.filter(m => m.user_id === u).map(m => m.salon_id);
   const shares = (a, b) => a === b || mySalons(a).some(s => mySalons(b).includes(s));
   const need = () => { if (!me()) throw new Error("Connexion requise."); };
@@ -86,7 +88,7 @@
 
     async loadAll() {
       need(); const u = me();
-      const salons = S.salons.filter(s => mySalons(u).includes(s.id)).map(s => ({ ...s, members: S.members.filter(m => m.salon_id === s.id).map(m => ({ user_id: m.user_id, joined_at: m.joined_at })) }));
+      const salons = S.salons.filter(s => mySalons(u).includes(s.id)).map(s => ({ ...s, members: S.members.filter(m => m.salon_id === s.id).map(m => ({ user_id: m.user_id, joined_at: m.joined_at, added_by: m.added_by || null })) }));
       return wait({
         profile: S.profiles[u] || null, meta: S.meta[u] || null,
         notes: S.notes.filter(n => n.user_id === u), salons,
@@ -94,7 +96,7 @@
         published: S.published.filter(p => canSee(u, p)),
         guesses: S.guesses.filter(g => g.user_id === u || g.target_id === u),
         index: S.published.filter(p => shares(u, p.user_id)).map(p => ({ user_id: p.user_id, tmdb_id: p.tmdb_id, drama: p.drama, published_at: p.published_at })),
-        sharedTiers: (S.sharedTiers || []).filter(t => shares(u, t.user_id)).map(t => t.user_id === u ? t : { ...t, tiers: Object.fromEntries(Object.entries(t.tiers || {}).filter(([k]) => canSee(u, { user_id: t.user_id, tmdb_id: Number(k) }))) }), version: ({ "1": 1, "2": 2 })[localStorage.getItem("dn-demo-base")] || 3, votes: (S.votes || []).filter(v => mySalons(u).includes(v.salon_id)),
+        sharedTiers: (S.sharedTiers || []).filter(t => shares(u, t.user_id)).map(t => t.user_id === u ? t : { ...t, tiers: Object.fromEntries(Object.entries(t.tiers || {}).filter(([k]) => canSee(u, { user_id: t.user_id, tmdb_id: Number(k) }))) }), version: ({ "1": 1, "2": 2, "3": 3 })[localStorage.getItem("dn-demo-base")] || 4, myCode: myCode(u), votes: (S.votes || []).filter(v => mySalons(u).includes(v.salon_id)),
       });
     },
     async saveProfile(patch) { need(); flaky(); S.profiles[me()] = { ...S.profiles[me()], ...patch, id: me() }; save(); return wait(S.profiles[me()]); },
@@ -147,6 +149,13 @@
     async saveSharedTiers(tiers) { need(); S.sharedTiers = (S.sharedTiers || []).filter(t => t.user_id !== me()).concat({ user_id: me(), tiers, updated_at: now() }); save(); return wait(null); },
     async unshareTiers() { need(); S.sharedTiers = (S.sharedTiers || []).filter(t => t.user_id !== me()); save(); return wait(null); },
     async importNotes(rows) { need(); for (const r of rows) await this.saveNote(r); },
+    async addByCode(sid, c) {
+      need(); flaky(); if (!S.members.some(m => m.salon_id === sid && m.user_id === me())) throw new Error("Tu ne fais pas partie de ce salon.");
+      const k = String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, ""), who = Object.keys(S.codes || {}).find(u => S.codes[u] === k) || ({ LEA4DEMO: "u-lea", CAMI4DEM: "u-camille" })[k];
+      if (!who) return wait(null);
+      if (!S.members.some(m => m.salon_id === sid && m.user_id === who)) S.members.push({ salon_id: sid, user_id: who, joined_at: now(), added_by: me() });
+      save(); return wait(S.profiles[who]?.name || "Ton ami·e");
+    },
     async createSalon(name) {
       need(); flaky(); const s = { id: "s-" + Math.random().toString(36).slice(2, 9), name: (name || "Mon salon").trim().slice(0, 40) || "Mon salon", invite_code: code(), owner_id: me(), bet_mode: true, created_at: now() };
       S.salons.push(s); S.members.push({ salon_id: s.id, user_id: me(), joined_at: now() }); save(); return wait(s);

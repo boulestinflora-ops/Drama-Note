@@ -23,7 +23,7 @@ const critLabel = k => [...BASE, ...EXTRA, ...customCrit()].find(x => x[0] === k
 
 // ---------- état ----------
 const S = { user: null, profile: null, meta: { extras: [] }, notes: new Map(), salons: [], names: new Map(), published: [], guesses: [], index: [], sharedTiers: [], version: 1, loaded: false };
-const v2 = () => S.version >= 2, v3 = () => S.version >= 3;
+const v2 = () => S.version >= 2, v3 = () => S.version >= 3, v4 = () => S.version >= 4;
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
 const salon = () => S.salons.find(s => s.id === store.get("dn-salon")) || S.salons[0] || null;
 const memberIds = s => (s?.members || []).map(m => m.user_id);
@@ -81,7 +81,7 @@ async function loadAll() {
   S.guesses = (d.guesses || []).map(g => ({ ...g, value: g.value == null ? null : Number(g.value), real: g.real == null ? null : Number(g.real) }));
   S.version = d.version || 1;
   S.index = d.index || S.published.map(p => ({ user_id: p.user_id, tmdb_id: p.tmdb_id, drama: p.drama, published_at: p.published_at }));
-  S.sharedTiers = d.sharedTiers || []; S.votes = d.votes || [];
+  S.sharedTiers = d.sharedTiers || []; S.votes = d.votes || []; S.myCode = d.myCode || null;
   for (const n of S.notes.values()) n.extra = n.extra || {};
   S.loaded = true;
   window.dispatchEvent(new Event("dn-loaded"));
@@ -112,6 +112,7 @@ function render() {
   for (const x of VIEWS) $("v-" + x).hidden = x !== v;
   document.querySelectorAll(".tabs a").forEach(a => { if (a.dataset.tab === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   const s = salon(); $("salonPick").hidden = false; $("salonPick").textContent = s ? s.name : "+ Créer ou rejoindre un salon"; $("salonPick").classList.toggle("none", !s);
+  for (const x of S.salons) { const m = (x.members || []).find(m => m.user_id === S.user.id), k = "dn-added-" + x.id; if (m?.added_by && m.added_by !== S.user.id && !store.get(k)) { store.set(k, "1"); setTimeout(() => toast(`${nameOf(m.added_by)} t'a ajouté·e au salon « ${x.name} ».`, () => { store.set("dn-salon", x.id); location.hash = "plus"; }, "Voir"), 900); break; } }
   const pv = pendingVotes(); document.querySelector('.tabs a[data-tab="ensemble"]')?.classList.toggle("dot", pv.length > 0);
   for (const x of pv) { const k = "dn-votetoast-" + x.id + "-" + votesOf(x).length; if (!sessionStorage.getItem(k)) { try { sessionStorage.setItem(k, "1"); } catch {} setTimeout(() => toast(`« ${x.name} » : proposition de couper le mode pari. Ta réponse ?`, () => { store.set("dn-salon", x.id); location.hash = "ensemble"; render(); }, "Répondre"), 600); break; } }
   ({ classement: renderRank, liste: renderList, ensemble: renderDuo, stats: renderStats, plus: renderPlus })[v]();
@@ -747,9 +748,10 @@ const NEED_V2 = `<p class="hint">Disponible dès que la base de données est mis
 function renderPlus() {
   const ex = S.meta?.extras || [], trash = [...S.notes.values()].filter(n => n.extra?.trashed_at).sort((a, b) => String(b.extra.trashed_at).localeCompare(String(a.extra.trashed_at)));
   let h = `<h2 class="vt">Plus</h2><div class="plus">`;
+  if (S.myCode) h += `<div class="card"><h3>Mon code</h3>${myCodeBox()}</div>`;
   h += `<div class="card"><h3>Mes salons</h3>${S.salons.map(s => `<div class="salon"><div class="row" style="justify-content:space-between"><b>${esc(s.name)}</b>${s.id === salon()?.id ? `<span class="tag">Affiché</span>` : `<button type="button" class="btn link" data-usesalon="${s.id}">Afficher</button>`}</div><div class="hint">${memberIds(s).map(u => esc(nameOf(u))).join(", ")}</div>`
     + betBox(s)
-    + `<div class="row"><span class="code" aria-label="Clé du salon">${esc(s.invite_code)}</span><button type="button" class="btn small ghost" data-copykey="${esc(s.invite_code)}">Copier la clé</button><button type="button" class="btn small gold" data-invite="${s.id}">Inviter</button>${s.owner_id === S.user.id ? `<button type="button" class="btn small ghost" data-renew="${s.id}">Nouvelle clé</button><button type="button" class="btn small ghost" data-rename="${s.id}">Renommer</button>` : ""}<button type="button" class="btn link" data-leave="${s.id}">Quitter</button></div></div>`).join("") || `<p class="hint">Aucun salon pour l'instant. Tu peux très bien noter seul·e : les salons servent seulement à comparer avec des ami·es.</p>`}
+    + `<div class="row"><span class="code" aria-label="Clé du salon">${esc(s.invite_code)}</span><button type="button" class="btn small ghost" data-copykey="${esc(s.invite_code)}">Copier la clé</button><button type="button" class="btn small gold" data-invite="${s.id}">Inviter</button>${v4() ? `<button type="button" class="btn small ghost" data-addcode="${s.id}">Ajouter avec un code</button>` : ""}${s.owner_id === S.user.id ? `<button type="button" class="btn small ghost" data-renew="${s.id}">Nouvelle clé</button><button type="button" class="btn small ghost" data-rename="${s.id}">Renommer</button>` : ""}<button type="button" class="btn link" data-leave="${s.id}">Quitter</button></div></div>`).join("") || `<p class="hint">Aucun salon pour l'instant. Tu peux très bien noter seul·e : les salons servent seulement à comparer avec des ami·es.</p>`}
     <form class="field" id="createF"><label for="cName">Créer un salon</label><div class="row"><input id="cName" maxlength="40" placeholder="Ex. : Les accros du lundi" style="flex:1"><button class="btn small">Créer</button></div></form>
     <form class="field" id="joinF"><label for="jCode">Rejoindre avec une clé</label><div class="row"><input id="jCode" maxlength="12" placeholder="Ex. : K7PQ2MX" autocapitalize="characters" style="flex:1;text-transform:uppercase"><button class="btn small">Rejoindre</button></div></form></div>`;
   h += `<div class="card"><h3>Mon prénom</h3><form class="field" id="nameF"><label for="pName">Ce que voient les personnes de tes salons</label><div class="row"><input id="pName" maxlength="40" value="${esc(S.profile?.name)}" style="flex:1" required><button class="btn small">Enregistrer</button></div></form></div>`;
@@ -934,7 +936,7 @@ document.addEventListener("change", e => { if (e.target.id === "importF" && e.ta
 
 // ---------- clics globaux ----------
 document.addEventListener("click", async e => {
-  const t = e.target.closest("[data-salons],[data-copykey],[data-open],[data-add],[data-go],[data-ep1],[data-rank],[data-partner],[data-reveal],[data-peek],[data-betmode],[data-betyes],[data-betno],[data-oyclose],[data-invite],[data-renew],[data-rename],[data-leave],[data-usesalon],[data-export],[data-csv],[data-restore],[data-import],[data-untrash],[data-purge],[data-cdel],[data-logout],[data-delacc],[data-newkey],[data-keyok],[data-close]");
+  const t = e.target.closest("[data-salons],[data-copykey],[data-sharecode],[data-addcode],[data-open],[data-add],[data-go],[data-ep1],[data-rank],[data-partner],[data-reveal],[data-peek],[data-betmode],[data-betyes],[data-betno],[data-oyclose],[data-invite],[data-renew],[data-rename],[data-leave],[data-usesalon],[data-export],[data-csv],[data-restore],[data-import],[data-untrash],[data-purge],[data-cdel],[data-logout],[data-delacc],[data-newkey],[data-keyok],[data-close]");
   if (!t) return;
   const ds = t.dataset;
   if (ds.ep1) { e.stopPropagation(); nextEp(Number(ds.ep1)); return; }
@@ -954,6 +956,8 @@ document.addEventListener("click", async e => {
   if (ds.betyes || ds.betno) { const id = ds.betyes || ds.betno; try { await act(() => API.answerBetOff(id, !!ds.betyes)); await loadAll(); render(); const now = S.salons.find(x => x.id === id); toast(ds.betno ? "Proposition retirée : le mode pari reste activé." : now?.bet_mode === false ? "Tout le monde a accepté : le mode pari est coupé." : "Accord enregistré. On attend les autres membres."); } catch {} return; }
   if (ds.invite) return invite(ds.invite);
   if (ds.salons) return openSalons(ds.salons);
+  if ("sharecode" in ds) return shareCode();
+  if (ds.addcode) return addByCode(ds.addcode);
   if (ds.copykey) { try { await navigator.clipboard.writeText(ds.copykey); toast("Clé copiée : colle-la dans un message."); } catch { toast(`La clé : ${ds.copykey}`); } return; }
   if (ds.usesalon) { store.set("dn-salon", ds.usesalon); return render(); }
   if (ds.renew) { if (!(await ask("Changer la clé ?", "L'ancienne clé et l'ancien lien ne marcheront plus. Les membres actuel·les restent.", "Changer"))) return; try { await act(() => API.renewCode(ds.renew)); await loadAll(); render(); toast("Nouveau code créé."); } catch {} return; }
@@ -986,8 +990,31 @@ document.addEventListener("click", async e => {
 });
 $("addBtn").addEventListener("click", openAdd);
 document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.("div.item[data-open]")) { e.preventDefault(); openFiche(e.target.dataset.open); } });
+// Code public : 8 caractères, affichés en deux blocs (XXXX-XXXX).
+const fmtCode = c => (c ? `${c.slice(0, 4)}-${c.slice(4)}` : "");
+function myCodeBox() {
+  if (!S.myCode) return "";
+  return `<div class="slkey mine"><small>Mon code</small><b class="code">${esc(fmtCode(S.myCode))}</b><p class="hint">Donne-le à tes ami·es : elles et ils pourront t'ajouter à leurs salons.</p><div class="row center"><button type="button" class="btn gold" data-sharecode>Partager mon code</button><button type="button" class="btn ghost" data-copykey="${esc(fmtCode(S.myCode))}">Copier</button></div></div>`;
+}
+async function shareCode() {
+  const text = `Ajoute-moi à ton salon Drama notes avec mon code : ${fmtCode(S.myCode)}`;
+  if (navigator.share) { try { await navigator.share({ title: "Drama notes", text }); return; } catch (e) { if (e.name === "AbortError") return; } }
+  try { await navigator.clipboard.writeText(text); toast("Code copié : colle-le dans un message."); } catch { toast(`Ton code : ${fmtCode(S.myCode)}`); }
+}
+// Ajouter quelqu'un à un salon avec son code public.
+async function addByCode(sid) {
+  const s = S.salons.find(x => x.id === sid); if (!s) return;
+  const c = await askText(`Ajouter à « ${s.name} »`, "Le code de ton ami·e (8 lettres et chiffres, dans son onglet Plus)", "", "Ajouter", 12); if (!c) return;
+  const k = c.replace(/[^A-Za-z0-9]/g, "");
+  if (k.length === 7) { toast("Ça, c'est une clé de salon (7 caractères) : il faut le code de la personne, 8 caractères."); return; }
+  try {
+    const n = await act(() => API.addByCode(sid, c), "Ajout impossible");
+    if (!n) { toast("Code inconnu : vérifie-le avec ton ami·e."); return; }
+    await loadAll(); render(); if ($("salonDlg")?.open) $("salonDlg").close(); toast(`${n} fait maintenant partie de « ${s.name} ».`);
+  } catch {}
+}
 // Fenêtre « Salons » : choisir le salon affiché, en créer un, en rejoindre un avec sa clé ; après une création, la clé à donner.
-function keyBox(s) { return `<div class="slkey"><small>Clé du salon</small><b class="code">${esc(s.invite_code)}</b><div class="row center"><button type="button" class="btn gold" data-invite="${s.id}">Envoyer l'invitation</button><button type="button" class="btn ghost" data-copykey="${esc(s.invite_code)}">Copier la clé</button></div></div>`; }
+function keyBox(s) { return `<div class="slkey"><small>Clé du salon</small><b class="code">${esc(s.invite_code)}</b><div class="row center"><button type="button" class="btn gold" data-invite="${s.id}">Envoyer l'invitation</button><button type="button" class="btn ghost" data-copykey="${esc(s.invite_code)}">Copier la clé</button></div>${v4() ? `<button type="button" class="btn link" data-addcode="${s.id}">Ou ajoute directement quelqu'un avec son code</button>` : ""}</div>`; }
 function openSalons(mode = "", id = "") {
   let d = $("salonDlg");
   if (!d) { d = document.createElement("dialog"); d.id = "salonDlg"; d.setAttribute("aria-labelledby", "slT"); document.body.appendChild(d);
@@ -995,12 +1022,12 @@ function openSalons(mode = "", id = "") {
     d.addEventListener("submit", async e => { e.preventDefault(); const f = e.target;
       try {
         if (f.id === "slCreate") { const s = await act(() => API.createSalon($("slName").value), "Création impossible"); store.set("dn-salon", s.id); await loadAll(); render(); openSalons("ready", s.id); }
-        if (f.id === "slJoin") { const c = $("slCode").value.trim(); if (!c) return; if (await joinCode(c)) d.close(); }
+        if (f.id === "slJoin") { const c = $("slCode").value.trim(); if (!c) return; if (c.replace(/[^A-Za-z0-9]/g, "").length === 8) { toast("Ça, c'est le code d'une personne : pour l'ajouter, crée ou ouvre un salon puis « Ajouter avec un code »."); return; } if (await joinCode(c)) d.close(); }
       } catch {} }); }
   const ready = mode === "ready" && S.salons.find(x => x.id === id);
   if (ready) d.innerHTML = `<h2 id="slT">Ton salon est prêt !</h2><p class="hint">« ${esc(ready.name)} ». Donne cette clé à tes ami·es : elles et ils l'entrent dans l'appli avec « J'ai une clé ». Le lien d'invitation fait la même chose en un clic.</p>${keyBox(ready)}<div class="row end"><button type="button" class="btn ghost" data-slclose>Terminé</button></div>`;
   else d.innerHTML = `<h2 id="slT">Salons</h2>${S.salons.length ? `<div class="slist">${S.salons.map(s => `<button type="button" class="chip" data-pick-salon="${s.id}" aria-pressed="${s.id === salon()?.id}">${esc(s.name)} <small>${memberIds(s).length} membre${memberIds(s).length > 1 ? "s" : ""}</small></button>`).join("")}</div>` : `<p class="hint">Un salon, c'est un groupe d'ami·es avec un classement commun et le jeu des cartes à retourner.</p>`}
-    <form id="slJoin" class="slbox${mode === "join" ? " hl" : ""}"><label for="slCode"><b>J'ai une clé</b><small>La clé de 7 lettres et chiffres que ton ami·e t'a donnée</small></label><div class="row"><input id="slCode" class="search" maxlength="12" placeholder="Ex. : K7PQ2MX" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase"><button class="btn">Rejoindre</button></div></form>
+    ${myCodeBox()}<form id="slJoin" class="slbox${mode === "join" ? " hl" : ""}"><label for="slCode"><b>J'ai une clé</b><small>La clé de 7 lettres et chiffres que ton ami·e t'a donnée</small></label><div class="row"><input id="slCode" class="search" maxlength="12" placeholder="Ex. : K7PQ2MX" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase"><button class="btn">Rejoindre</button></div></form>
     <form id="slCreate" class="slbox${mode === "create" ? " hl" : ""}"><label for="slName"><b>Créer un salon</b><small>Tu recevras une clé à donner à tes ami·es</small></label><div class="row"><input id="slName" class="search" maxlength="40" placeholder="Ex. : Les accros du lundi"><button class="btn gold">Créer</button></div></form>
     <div class="row end">${S.salons.length ? `<button type="button" class="btn link" data-slclose data-go="plus">Gérer mes salons</button>` : ""}<button type="button" class="btn ghost" data-slclose>Fermer</button></div>`;
   if (!d.open) d.showModal();
@@ -1014,6 +1041,7 @@ document.querySelectorAll(".js-start").forEach(b => b.addEventListener("click", 
 $("keyOpen")?.addEventListener("click", () => { $("kMsg").className = "hint"; $("kMsg").textContent = "Tu crées ensuite ton compte (ton prénom suffit) et tu arrives directement dans le salon."; $("keyDlg").showModal(); $("kCode").focus(); });
 $("kForm")?.addEventListener("submit", e => {
   e.preventDefault(); const c = $("kCode").value.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  if (c.length === 8) { $("kMsg").textContent = "Ça, c'est le code d'une personne (8 caractères). Donne-lui plutôt le tien une fois ton compte créé, ou demande-lui la clé de son salon (7 caractères)."; $("kMsg").className = "hint bad"; return; }
   if (c.length === 16) { $("keyDlg").close(); $("recKey").value = $("kCode").value; $("recDlg").showModal(); $("recMsg").textContent = "Ça, c'est une clé de récupération de compte : touche « Retrouver »."; return; }
   if (c.length < 5 || c.length > 12) { $("kMsg").textContent = "Une clé de salon fait 7 lettres et chiffres, par exemple K7PQ2MX."; $("kMsg").className = "hint bad"; return; }
   store.set("dn-pending-code", c); $("keyDlg").close(); $("loginMsg").textContent = `Clé ${c} enregistrée : crée ton compte pour rejoindre le salon.`; $("startBtn").click();

@@ -610,3 +610,60 @@ alter function public.dn_version() set search_path = public;
 alter function public.crit_avg(jsonb) set search_path = public;
 alter function public.touch() set search_path = public;
 alter function public.guard_guess() set search_path = public;
+-- =====================================================================
+-- Version 4 : code public de chaque compte (fixe), pour être ajouté·e à un salon
+-- =====================================================================
+create table if not exists public.user_codes (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  code    text not null unique
+);
+alter table public.user_codes enable row level security;
+drop policy if exists codes_own on public.user_codes;
+create policy codes_own on public.user_codes for select to authenticated using (user_id = auth.uid());
+
+-- Qui a ajouté cette personne au salon (vide quand elle est entrée elle-même avec la clé).
+alter table public.members add column if not exists added_by uuid references auth.users(id) on delete set null;
+
+-- Mon code public : créé à la première demande, ne change jamais. 8 caractères (une clé de salon en a 7).
+create or replace function public.my_code() returns text
+language plpgsql security definer set search_path = public as $$
+declare a text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; c text; i int;
+begin
+  if auth.uid() is null then raise exception 'Connexion requise.'; end if;
+  select code into c from public.user_codes where user_id = auth.uid();
+  if c is not null then return c; end if;
+  loop
+    c := '';
+    for i in 1..8 loop c := c || substr(a, 1 + floor(random() * length(a))::int, 1); end loop;
+    exit when not exists (select 1 from public.user_codes where code = c);
+  end loop;
+  insert into public.user_codes(user_id, code) values (auth.uid(), c) on conflict (user_id) do nothing;
+  return (select code from public.user_codes where user_id = auth.uid());
+end $$;
+
+-- Ajouter quelqu'un à un de mes salons avec son code public. Renvoie son prénom, ou rien si le code est inconnu.
+create or replace function public.add_member_by_code(p_salon uuid, p_code text) returns text
+language plpgsql security definer set search_path = public as $$
+declare who uuid; nm text;
+begin
+  if auth.uid() is null then raise exception 'Connexion requise.'; end if;
+  if not exists (select 1 from public.members where salon_id = p_salon and user_id = auth.uid()) then
+    raise exception 'Tu ne fais pas partie de ce salon.';
+  end if;
+  if (select count(*) from public.join_attempts where user_id = auth.uid() and at > now() - interval '1 hour') >= 15 then
+    raise exception 'Trop d''essais : réessaie dans une heure.';
+  end if;
+  insert into public.join_attempts(user_id) values (auth.uid());
+  select user_id into who from public.user_codes where code = upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+  if who is null then return null; end if;
+  select coalesce(nullif(name, ''), 'Ton ami·e') into nm from public.profiles where id = who;
+  if exists (select 1 from public.members where salon_id = p_salon and user_id = who) then return nm; end if;
+  if (select count(*) from public.members where salon_id = p_salon) >= 20 then raise exception 'Ce salon est complet (20 personnes).'; end if;
+  if (select count(*) from public.members where user_id = who) >= 20 then raise exception 'Cette personne fait déjà partie de 20 salons.'; end if;
+  insert into public.members(salon_id, user_id, added_by) values (p_salon, who, auth.uid());
+  return coalesce(nm, 'Ton ami·e');
+end $$;
+
+revoke execute on function public.my_code(), public.add_member_by_code(uuid, text) from public, anon;
+grant execute on function public.my_code(), public.add_member_by_code(uuid, text) to authenticated;
+create or replace function public.dn_version() returns integer language sql immutable set search_path = public as $$ select 4 $$;

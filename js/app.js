@@ -399,7 +399,7 @@ async function rematch() {
   if (!res.length) { toast("Rien trouvé avec ce titre : essaie le titre anglais.", () => rematch(), "Réessayer"); return; }
   let d = $("rmDlg"); if (!d) { d = document.createElement("dialog"); d.id = "rmDlg"; d.setAttribute("aria-labelledby", "rmT"); document.body.appendChild(d); }
   d.innerHTML = `<div class="dhead"><h2 id="rmT">Lequel est le bon&nbsp;?</h2><button type="button" class="x" data-rmx aria-label="Fermer">✕</button></div><p class="hint">Tes notes, ton statut et tes dates passeront sur le drama choisi.</p><ul class="implist">${res.slice(0, 10).map(m => `<li><button type="button" class="rmpick" data-rmid="${m.id}">${poster(m)}<span><b>${esc(m.title)}</b> <small>${[m.year, m.country, m.anim ? "animé" : ""].filter(Boolean).join(" · ")}${m.original && m.original !== m.title ? ` · ${esc(m.original)}` : ""}</small></span></button></li>`).join("")}</ul>`;
-  const pick = await new Promise(r => { d.onclick = e => { const b = e.target.closest("[data-rmid],[data-rmx]"); if (b) { d.close(); r(b.dataset.rmid ? res.find(m => m.id === Number(b.dataset.rmid)) : null); } }; d.oncancel = () => r(null); d.showModal(); });
+  const pick = await new Promise(r => { d.onclick = e => { const b = e.target.closest("[data-rmid],[data-rmx]"); if (b) { d.close(); r(b.dataset.rmid ? res.find(m => m.id === Number(b.dataset.rmid)) : null); } }; d.oncancel = () => r(null); d.onclose = () => r(null); d.showModal(); });
   if (!pick) return;
   if (S.notes.has(pick.id) && !S.notes.get(pick.id).extra?.trashed_at) { toast(`« ${pick.title} » est déjà dans tes dramas.`); return; }
   const pubd = myPub().has(old);
@@ -1298,3 +1298,11 @@ async function onUser(u, force) {
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("/sw.js").catch(() => {});
 })();
 })();
+
+// Toucher à côté d'une fenêtre la ferme (sauf les questions qui attendent une réponse, et la fenêtre de clé de récupération).
+document.addEventListener("click", e => {
+  const d = e.target; if (!(d instanceof HTMLDialogElement) || !d.open || ["askDlg", "txtDlg", "recDlg"].includes(d.id) || d.closest("#onboard")) return;
+  const r = d.getBoundingClientRect(); if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return;
+  if (d.id === "impDlg" && typeof IMP !== "undefined" && IMP) IMP.stop = true;
+  d.close();
+});

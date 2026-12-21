@@ -191,38 +191,135 @@ function sortNotes(g) {
     note: (a, b) => (avgOf(b) ?? -1) - (avgOf(a) ?? -1), annee: (a, b) => (b.drama?.year || 0) - (a.drama?.year || 0) }[listSort] || (() => 0);
   return g.sort(by);
 }
+let listSt = store.get("dn-liststatus") || "", listView = store.get("dn-listview") || "liste", searchOpen = false;
+// Épisodes déjà diffusés (TMDB), gardés dans ce navigateur 12 h : sert au badge « nouvel épisode ».
+const airedCache = () => { try { return JSON.parse(localStorage.getItem("dn-aired") || "{}"); } catch { return {}; } };
+let airedBusy = false;
+async function refreshAired(list) {
+  if (airedBusy) return; const c = airedCache(), old = list.filter(n => !c[n.tmdb_id] || Date.now() - c[n.tmdb_id].at > 12 * 36e5).slice(0, 12);
+  if (!old.length) return; airedBusy = true;
+  try {
+    await Promise.all(old.map(async n => { try { const d = await API.tmdbDetails(n.tmdb_id); c[n.tmdb_id] = { aired: d.aired ?? null, next: d.next_air || null, total: d.episodes || null, at: Date.now() }; } catch {} }));
+    try { localStorage.setItem("dn-aired", JSON.stringify(c)); } catch {}
+  } finally { airedBusy = false; }
+  if (location.hash.slice(1) === "liste" || !location.hash) renderList();
+}
+const newEps = n => { const a = airedCache()[n.tmdb_id]?.aired; return a ? Math.max(0, a - (n.ep || 0)) : 0; };
+const nextAir = n => { const d = airedCache()[n.tmdb_id]?.next; return d && new Date(d) >= new Date(new Date().toDateString()) ? new Date(d).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }) : ""; };
+// Mes repères : note mise en commun, carte retournée par une amie.
+const whoRevealed = id => S.guesses.filter(g => g.target_id === S.user.id && g.tmdb_id === id && g.revealed_at).map(g => nameOf(g.user_id));
+function marks(n, small) {
+  const pub = myPub().has(n.tmdb_id), rv = whoRevealed(n.tmdb_id);
+  if (small) return `${pub ? `<span class="gm" title="Mis en commun" aria-label="Mis en commun">⇄</span>` : ""}${rv.length ? `<span class="gm s" title="${esc(rv.join(", "))} a retourné ta carte" aria-label="Carte retournée">✦</span>` : ""}`;
+  return `${pub ? `<span class="mk">⇄ Mis en commun</span>` : ""}${rv.length ? `<span class="mk s">✦ ${esc(rv[0])}${rv.length > 1 ? ` et ${rv.length - 1} autre${rv.length > 2 ? "s" : ""}` : ""} a retourné ta carte</span>` : ""}`;
+}
 function renderList() {
   const live = liveNotes();
-  const plats = [...new Set(live.flatMap(n => n.drama?.platforms || []))].sort(), genres = [...new Set(live.flatMap(n => genresOf(n.drama)))].sort((a, b) => a.localeCompare(b, "fr"));
   const all = live.filter(n => (!listQ || foldT(n.drama?.title + " " + n.drama?.original).includes(foldT(listQ))) && (!listP || (n.drama?.platforms || []).includes(listP)) && (!listG || genresOf(n.drama).includes(listG)));
   const keepFocus = document.activeElement?.id === "listQ";
   let html = `<h2 class="vt">Mes dramas</h2>`;
-  if (!live.length) html += `<div class="empty">${emptyArt("sparkle")}<h3>Bienvenue !</h3><p>Ajoute les dramas que tu regardes, que tu as vus ou que tu veux voir.</p><button class="btn gold" data-add>+ Ajouter un drama</button></div>`;
-  else {
-    if (live.length >= 5 && !store.get("dn-keyok-" + S.user.id)) html += `<div class="card keyrem"><b>🔑 Ta clé est-elle en lieu sûr ?</b><p class="hint">Tu as déjà ${live.length} dramas. Ton compte n'a pas d'e-mail : si ce navigateur est vidé ou si tu changes de téléphone, seule ta clé de récupération permet de tout retrouver.</p><div class="row"><button type="button" class="btn small jade" data-keyok>Oui, je l'ai gardée</button><button type="button" class="btn small ghost" data-newkey>Créer une nouvelle clé</button></div></div>`;
-    html += `<input class="search" id="listQ" type="search" placeholder="Chercher dans mes dramas" value="${esc(listQ)}" aria-label="Chercher dans mes dramas">`;
-    html += `<div class="filters">${plats.length ? `<select id="listP" aria-label="Filtrer par plateforme"><option value="">Toutes les plateformes</option>${plats.map(x => `<option ${x === listP ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : ""}${genres.length > 1 ? `<select id="listG" aria-label="Filtrer par genre"><option value="">Tous les genres</option>${genres.map(x => `<option ${x === listG ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : ""}<select id="listSort" aria-label="Trier">${SORTS.map(([k, l]) => `<option value="${k}" ${k === listSort ? "selected" : ""}>Tri : ${l}</option>`).join("")}</select></div>`;
-    for (const [st, lab] of STAT) {
-      const g = sortNotes(all.filter(n => (n.status || "a_voir") === st));
-      if (!g.length) continue;
-      html += `<h3 class="group">${lab} · ${g.length}</h3><ul class="list">${g.map(n => {
-        const tot = n.drama?.episodes, ep = n.ep || 0, a = avgOf(n), rw = n.extra?.rewatching;
-        const sub = st === "en_cours" ? `<span class="prog"><span class="bar"><i style="width:${tot ? Math.min(100, ep / tot * 100) : 0}%"></i></span><span class="s">${rw ? "Revisionnage · " : ""}Ép. ${ep}${tot ? "/" + tot : ""}</span></span>`
-          : `<span class="s">${[st === "vu" && n.seen_at ? new Date(n.seen_at).toLocaleDateString("fr-FR", { month: "short", year: "numeric" }) : "", ...(n.drama?.platforms || []).slice(0, 2).map(esc), n.drama?.year || ""].filter(Boolean).slice(0, 3).join(" · ")}</span>`;
-        return `<li><div class="item norank" role="button" tabindex="0" data-open="${n.tmdb_id}">${poster(n.drama)}<span><span class="t">${esc(n.drama?.title)}</span>${sub}</span>${st === "en_cours" ? `<button type="button" class="plus1" data-ep1="${n.tmdb_id}" aria-label="Épisode suivant de ${esc(n.drama?.title)}">+1</button>` : `<span class="score">${a != null ? fmt(a) : ""}</span>`}</div></li>`;
-      }).join("")}</ul>`;
-    }
-    if (!all.length) html += `<p class="hint">Aucun drama ne correspond.</p>`;
+  if (!live.length) { $("v-liste").innerHTML = html + `<div class="empty">${emptyArt("sparkle")}<h3>Bienvenue !</h3><p>Ajoute les dramas que tu regardes, que tu as vus ou que tu veux voir.</p><button class="btn gold" data-add>+ Ajouter un drama</button></div>`; return; }
+  if (live.length >= 5 && !store.get("dn-keyok-" + S.user.id)) html += `<div class="card keyrem"><b>🔑 Ta clé est-elle en lieu sûr ?</b><p class="hint">Tu as déjà ${live.length} dramas. Ton compte n'a pas d'e-mail : si ce navigateur est vidé ou si tu changes de téléphone, seule ta clé de récupération permet de tout retrouver.</p><div class="row"><button type="button" class="btn small jade" data-keyok>Oui, je l'ai gardée</button><button type="button" class="btn small ghost" data-newkey>Créer une nouvelle clé</button></div></div>`;
+  // petit bilan
+  const vus = live.filter(n => n.status === "vu"), eps = live.reduce((t, n) => t + (n.status === "vu" ? (n.drama?.episodes || n.ep || 0) : (n.ep || 0)), 0), notes = vus.map(avgOf).filter(x => x != null);
+  html += `<p class="lkpi"><b>${vus.length}</b> vu${vus.length > 1 ? "s" : ""} · <b>${eps.toLocaleString("fr-FR")}</b> épisode${eps > 1 ? "s" : ""}${notes.length ? ` · <b>${fmt(notes.reduce((a, b) => a + b, 0) / notes.length)}</b> de moyenne` : ""}</p>`;
+  // onglets de statut (seulement ceux qui ont des dramas)
+  const cnt = Object.fromEntries(STAT.map(([k]) => [k, all.filter(n => (n.status || "a_voir") === k).length]));
+  const tabs = STAT.filter(([k]) => cnt[k]);
+  if (!tabs.some(([k]) => k === listSt)) listSt = (cnt.en_cours ? "en_cours" : tabs[0]?.[0]) || "vu";
+  const PL = { en_cours: "En cours", vu: "Vus", a_voir: "À voir", pause: "En pause", abandon: "Abandonnés" };
+  const filt = (listP ? 1 : 0) + (listG ? 1 : 0);
+  html += `<div class="lbar"><div class="stpills" role="tablist" aria-label="Statut">${tabs.map(([k]) => `<button type="button" role="tab" aria-selected="${k === listSt}" data-lst="${k}">${PL[k]} <b>${cnt[k]}</b></button>`).join("")}</div>
+    <div class="ltools"><button type="button" class="ltool" data-lsearch aria-expanded="${searchOpen || !!listQ}" aria-label="Chercher">${ICO.search}</button><button type="button" class="ltool wide${filt ? " on" : ""}" data-lfilter>${ICO.sliders}<span>${filt ? `Filtres · ${filt}` : SORTS.find(([k]) => k === listSort)?.[1] || "Trier"}</span></button>${listSt !== "en_cours" ? `<span class="vtog" role="group" aria-label="Affichage"><button type="button" data-lview="liste" aria-pressed="${listView === "liste"}" aria-label="Liste">${ICO.list}</button><button type="button" data-lview="grille" aria-pressed="${listView === "grille"}" aria-label="Grille">${ICO.grid}</button></span>` : ""}</div></div>`;
+  if (searchOpen || listQ) html += `<input class="search" id="listQ" type="search" placeholder="Chercher dans mes dramas" value="${esc(listQ)}" aria-label="Chercher dans mes dramas">`;
+  const g = sortNotes(all.filter(n => (n.status || "a_voir") === listSt));
+  if (!g.length) html += `<p class="hint">Aucun drama ne correspond.${filt || listQ ? ` <button type="button" class="btn link" data-lreset>Tout afficher</button>` : ""}</p>`;
+  else if (listSt === "en_cours") {
+    html += `<div class="eclist">${g.map(n => {
+      const tot = n.drama?.episodes, ep = n.ep || 0, ne = newEps(n), na = nextAir(n), rw = n.extra?.rewatching;
+      return `<div class="ec" data-open="${n.tmdb_id}" role="button" tabindex="0" data-qa="${n.tmdb_id}">${poster(n.drama)}<div class="ecb"><div class="ect"><b>${esc(n.drama?.title)}</b>${ne ? `<em class="new">${ne === 1 ? "Nouvel épisode" : `${ne} épisodes à voir`}</em>` : ""}</div><small>${[rw ? "Revisionnage" : "", ...(n.drama?.platforms || []).slice(0, 1).map(esc), na ? `prochain épisode ${na}` : ""].filter(Boolean).join(" · ")}</small><div class="prog2"><i style="width:${tot ? Math.min(100, ep / tot * 100) : 0}%"></i></div><div class="ecf"><span>Épisode <b>${ep}</b>${tot ? ` sur ${tot}` : ""}</span><button type="button" class="plus1b" data-ep1="${n.tmdb_id}" aria-label="Épisode suivant de ${esc(n.drama?.title)}">+1 épisode</button></div></div></div>`;
+    }).join("")}</div>`;
+    refreshAired(g);
+  } else if (listView === "grille") {
+    html += `<div class="dgrid">${g.map(n => { const a = avgOf(n); return `<button type="button" class="gi" data-open="${n.tmdb_id}" data-qa="${n.tmdb_id}">${poster(n.drama, "w342")}${a != null ? `<span class="gn">${fmt(a)}</span>` : ""}<span class="gms">${marks(n, true)}</span><small>${esc(n.drama?.title)}</small></button>`; }).join("")}</div>`;
+  } else {
+    html += `<ul class="list">${g.map(n => {
+      const a = avgOf(n), st = n.status;
+      const sub = `<span class="s">${[st === "vu" && n.seen_at ? new Date(n.seen_at).toLocaleDateString("fr-FR", { month: "short", year: "numeric" }) : "", ...(n.drama?.platforms || []).slice(0, 2).map(esc), n.drama?.year || ""].filter(Boolean).slice(0, 3).join(" · ")}</span>`;
+      return `<li class="sw"><span class="swact" aria-hidden="true">${ICO.check}<b>Statut</b></span><div class="item norank" role="button" tabindex="0" data-open="${n.tmdb_id}" data-qa="${n.tmdb_id}">${poster(n.drama)}<span><span class="t">${esc(n.drama?.title)}</span>${sub}${marks(n)}</span><span class="score">${a != null ? fmt(a) : ""}</span></div></li>`;
+    }).join("")}</ul>`;
   }
+  if (!store.get("dn-qahint") && listSt !== "en_cours" && g.length > 2) html += `<p class="hint qahint">Astuce : garde le doigt appuyé sur un drama (ou fais-le glisser vers la droite) pour changer son statut sans ouvrir sa fiche. <button type="button" class="btn link" data-qahint>Compris</button></p>`;
   $("v-liste").innerHTML = html;
-  if (keepFocus) { const i = $("listQ"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+  if (keepFocus || (searchOpen && !listQ)) { const i = $("listQ"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
 }
-document.addEventListener("input", e => { if (e.target.id === "listQ") { listQ = e.target.value; renderList(); } });
-document.addEventListener("change", e => {
-  if (e.target.id === "listP") { listP = e.target.value; renderList(); }
-  if (e.target.id === "listG") { listG = e.target.value; renderList(); }
-  if (e.target.id === "listSort") { listSort = e.target.value; store.set("dn-sort", listSort); renderList(); }
+const ICO = {
+  search: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>`,
+  sliders: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>`,
+  list: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".8"/><circle cx="4" cy="12" r=".8"/><circle cx="4" cy="18" r=".8"/></svg>`,
+  grid: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>`,
+  check: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`,
+};
+// Trier et filtrer : une seule fenêtre, pour garder l'écran léger.
+function openFilters() {
+  const live = liveNotes(), plats = [...new Set(live.flatMap(n => n.drama?.platforms || []))].sort(), genres = [...new Set(live.flatMap(n => genresOf(n.drama)))].sort((a, b) => a.localeCompare(b, "fr"));
+  let d = $("filtDlg"); if (!d) { d = document.createElement("dialog"); d.id = "filtDlg"; d.className = "sheetdlg"; d.setAttribute("aria-labelledby", "fdT"); document.body.appendChild(d);
+    d.addEventListener("click", e => { const b = e.target.closest("[data-fs],[data-fp],[data-fg],[data-fclose],[data-freset]"); if (e.target === d) return d.close(); if (!b) return; const x = b.dataset;
+      if (x.fs) { listSort = x.fs; store.set("dn-sort", listSort); } if ("fp" in x) listP = x.fp === listP ? "" : x.fp; if ("fg" in x) listG = x.fg === listG ? "" : x.fg; if ("freset" in x) { listP = ""; listG = ""; }
+      if ("fclose" in x) return d.close(); renderList(); openFilters(); }); }
+  const chip = (attr, v, on) => `<button type="button" class="fchip" ${attr}="${esc(v)}" aria-pressed="${on}">${esc(v)}</button>`;
+  d.innerHTML = `<div class="grab" aria-hidden="true"></div><div class="dhead"><h2 id="fdT">Trier et filtrer</h2><button type="button" class="x" data-fclose aria-label="Fermer">✕</button></div>
+    <h3 class="fh">Trier par</h3><div class="fchips">${SORTS.map(([k, l]) => `<button type="button" class="fchip" data-fs="${k}" aria-pressed="${k === listSort}">${l}</button>`).join("")}</div>
+    ${plats.length > 1 ? `<h3 class="fh">Plateforme</h3><div class="fchips">${plats.map(x => chip("data-fp", x, x === listP)).join("")}</div>` : ""}
+    ${genres.length > 1 ? `<h3 class="fh">Genre</h3><div class="fchips">${genres.map(x => chip("data-fg", x, x === listG)).join("")}</div>` : ""}
+    <div class="row end">${listP || listG ? `<button type="button" class="btn ghost" data-freset>Effacer les filtres</button>` : ""}<button type="button" class="btn gold" data-fclose>Voir les dramas</button></div>`;
+  if (!d.open) d.showModal();
+}
+// Menu rapide d'un drama (appui long, glisser vers la droite, ou clic droit).
+function quickMenu(id) {
+  const n = S.notes.get(Number(id)); if (!n) return;
+  let d = $("qaDlg"); if (!d) { d = document.createElement("dialog"); d.id = "qaDlg"; d.className = "sheetdlg"; d.setAttribute("aria-labelledby", "qaT"); document.body.appendChild(d);
+    d.addEventListener("click", async e => { if (e.target === d) return d.close(); const b = e.target.closest("[data-qst],[data-qnote],[data-qtrash],[data-qclose]"); if (!b) return; const id = Number(d.dataset.id), n = S.notes.get(id); d.close(); if (!n) return;
+      if (b.dataset.qst) { const st = b.dataset.qst; const row = { ...n, status: st, ...(st === "vu" ? finishRow(n) : {}), ...(st === "en_cours" && n.status === "vu" ? { extra: { ...n.extra, rewatching: true }, ep: 0 } : {}) }; try { await act(() => saveNote(row)); listSt = st; store.set("dn-liststatus", st); render(); toast(`« ${n.drama.title} » : ${statLabel(st).toLowerCase()}.`); } catch {} }
+      if ("qnote" in b.dataset) openFiche(id);
+      if ("qtrash" in b.dataset) trashNote(id); }); }
+  d.dataset.id = n.tmdb_id;
+  d.innerHTML = `<div class="grab" aria-hidden="true"></div><div class="qahead">${poster(n.drama)}<div><h2 id="qaT">${esc(n.drama?.title)}</h2><small>${statLabel(n.status || "a_voir")}${avgOf(n) != null ? ` · ma note ${fmt(avgOf(n))}` : ""}</small></div></div>
+    <h3 class="fh">Passer en</h3><div class="fchips">${STAT.filter(([k]) => k !== (n.status || "a_voir")).map(([k, l]) => `<button type="button" class="fchip" data-qst="${k}">${k === "en_cours" && n.status === "vu" ? "Je le revois" : l}</button>`).join("")}</div>
+    <div class="qarow"><button type="button" class="btn" data-qnote>${avgOf(n) != null ? "Changer ma note" : "Noter"}</button><button type="button" class="btn link danger" data-qtrash>Mettre à la corbeille</button></div>`;
+  if (!d.open) d.showModal();
+}
+async function trashNote(id) {
+  const n = S.notes.get(id); if (!n) return; const title = n.drama?.title, pubd = myPub().has(id);
+  if (!v2()) { openFiche(id); return; }
+  if (pubd && !(await ask("Mettre à la corbeille ?", `« ${title} » sera aussi retiré de la mise en commun. Tu pourras le récupérer depuis Plus › Corbeille.`, "Mettre à la corbeille"))) return;
+  try { if (pubd) { await act(() => API.unpublish(id), "Retrait impossible"); dropPub(id); } await act(() => saveNote({ ...n, extra: { ...n.extra, trashed_at: new Date().toISOString() } }), "Impossible de mettre à la corbeille"); render(); toast(`« ${title} » est dans la corbeille.`, () => restoreTrash(id), "Annuler"); } catch {}
+}
+// Gestes : appui long (450 ms) ou glisser vers la droite (70 px) → menu rapide.
+{
+  let st = null, timer = null, el = null, done = false;
+  const reset = () => { clearTimeout(timer); if (el) { el.style.transform = ""; el.closest(".sw")?.classList.remove("swiping"); } st = el = null; };
+  document.addEventListener("pointerdown", e => { const t = e.target.closest("#v-liste [data-qa]"); if (!t || e.target.closest("[data-ep1]") || e.button > 0) return; el = t; st = { x: e.clientX, y: e.clientY }; done = false;
+    timer = setTimeout(() => { done = true; navigator.vibrate?.(15); quickMenu(t.dataset.qa); reset(); }, 450); });
+  document.addEventListener("pointermove", e => { if (!st || !el) return; const dx = e.clientX - st.x, dy = e.clientY - st.y;
+    if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) return reset();
+    if (Math.abs(dx) > 8) clearTimeout(timer);
+    if (dx > 8 && el.closest(".sw")) { el.closest(".sw").classList.add("swiping"); el.style.transform = `translateX(${Math.min(dx, 100)}px)`; if (dx > 70 && !done) { done = true; const id = el.dataset.qa; reset(); quickMenu(id); } } }, { passive: true });
+  for (const ev of ["pointerup", "pointercancel"]) document.addEventListener(ev, reset);
+  document.addEventListener("click", e => { if (done && e.target.closest("#v-liste [data-qa]")) { e.stopPropagation(); e.preventDefault(); done = false; } }, true);
+  document.addEventListener("contextmenu", e => { const t = e.target.closest("#v-liste [data-qa]"); if (t) { e.preventDefault(); quickMenu(t.dataset.qa); } });
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("#v-liste [data-lst],#v-liste [data-lview],#v-liste [data-lsearch],#v-liste [data-lfilter],#v-liste [data-lreset],#v-liste [data-qahint]"); if (!b) return; const x = b.dataset;
+  if (x.lst) { listSt = x.lst; store.set("dn-liststatus", listSt); }
+  if (x.lview) { listView = x.lview; store.set("dn-listview", listView); }
+  if ("lsearch" in x) { searchOpen = !(searchOpen || listQ); if (!searchOpen) listQ = ""; }
+  if ("lfilter" in x) return openFilters();
+  if ("lreset" in x) { listQ = ""; listP = ""; listG = ""; searchOpen = false; }
+  if ("qahint" in x) store.set("dn-qahint", "1");
+  renderList();
 });
+document.addEventListener("input", e => { if (e.target.id === "listQ") { listQ = e.target.value; renderList(); } });
 
 // Écrit une note (avec mise à jour immédiate de l'écran) ; en cas d'échec, l'écran revient en arrière.
 async function saveNote(row) {
@@ -242,10 +339,29 @@ function finishRow(n) {
 async function nextEp(id) {
   const n = S.notes.get(id); if (!n) return;
   const tot = n.drama?.episodes, ep = (n.ep || 0) + 1, done = tot && ep >= tot;
-  const row = { ...n, ep: tot ? Math.min(ep, tot) : ep, ...(done ? finishRow(n) : {}) };
+  if (done) return finishSheet(n, tot);
+  const row = { ...n, ep: tot ? Math.min(ep, tot) : ep };
   try { await act(() => saveNote(row)); } catch { render(); return; } render();
-  if (done) toast(`« ${n.drama.title} » est fini ! Pense à le noter.`, () => openFiche(id), "Noter");
-  else if (v2()) toast(`Épisode ${row.ep} vu. Ton ressenti ?`, () => openFiche(id), "Le dire");
+  if (v2()) toast(`Épisode ${row.ep} vu. Ton ressenti ?`, () => openFiche(id), "Le dire");
+}
+
+// Dernier épisode : ranger dans « Vus » et donner sa note, en un geste.
+function finishSheet(n, tot) {
+  let d = $("finDlg"); if (!d) { d = document.createElement("dialog"); d.id = "finDlg"; d.className = "sheetdlg"; d.setAttribute("aria-labelledby", "finT"); document.body.appendChild(d); }
+  let note = n.global ?? null;
+  const paint = () => { d.innerHTML = `<div class="grab" aria-hidden="true"></div><div class="fincard">${poster(n.drama)}</div><h2 id="finT">Dernier épisode !</h2><p>Tu as fini <b>${esc(n.drama?.title)}</b>. On le range dans tes « Vus » ?</p><h3 class="fh c">Ta note d'ensemble</h3><div class="fnotes" role="group" aria-label="Ta note d'ensemble">${[5, 6, 7, 7.5, 8, 8.5, 9, 9.5, 10].map(v => `<button type="button" data-fn="${v}" aria-pressed="${note === v}">${fmt(v)}</button>`).join("")}</div><p class="hint c">Tu pourras affiner critère par critère dans sa fiche.</p><div class="row center"><button type="button" class="btn gold" data-fin>Ranger dans Vus</button><button type="button" class="btn ghost" data-finlater>Plus tard</button></div>`; };
+  paint();
+  d.onclick = async e => {
+    if (e.target === d) { d.close(); return; }
+    const b = e.target.closest("[data-fn],[data-fin],[data-finlater]"); if (!b) return;
+    if (b.dataset.fn) { note = Number(b.dataset.fn); paint(); return; }
+    d.close();
+    const row = "fin" in b.dataset ? { ...n, ep: tot, ...finishRow(n), ...(note != null ? { global: note } : {}) } : { ...n, ep: tot };
+    try { await act(() => saveNote(row)); } catch { render(); return; }
+    if ("fin" in b.dataset) { listSt = "vu"; store.set("dn-liststatus", "vu"); }
+    render(); if ("fin" in b.dataset) toast(`« ${n.drama.title} » est rangé dans tes Vus${note != null ? ` avec ${fmt(note)}` : ""}.`, () => openFiche(n.tmdb_id), "Voir la fiche");
+  };
+  d.showModal();
 }
 
 // ---------- Fiche ----------

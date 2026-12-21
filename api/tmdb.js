@@ -28,11 +28,14 @@ export default async function handler(req, res) {
       // « Netflix Standard with Ads », « Viki Amazon Channel »… : ramenés au nom de la plateforme.
       const base = n => String(n).replace(/\s+(Standard|Basic)?\s*with Ads$/i, "").replace(/\s+(Amazon|Apple TV) Channel$/i, "").trim();
       const plats = [...new Set([...(fr.flatrate || []), ...(fr.free || []), ...(fr.ads || [])].map(p => PLAT[p.provider_name] || base(p.provider_name)))].slice(0, 6);
-      res.setHeader("Cache-Control", "public, s-maxage=86400, stale-while-revalidate=604800");
+      res.setHeader("Cache-Control", "public, s-maxage=21600, stale-while-revalidate=86400");
       return res.json({
         id: d.id, title: d.name || d.original_name, original: d.original_name, year: year(d.first_air_date),
         poster: d.poster_path || null, episodes: d.number_of_episodes || null, country: d.origin_country?.[0] || null,
         genres: (d.genres || []).map(g => g.name).slice(0, 6), platforms: plats,
+        // Épisodes déjà diffusés (toutes saisons, hors épisodes spéciaux) et date du prochain : pour « nouvel épisode ».
+        aired: (() => { const l = d.last_episode_to_air; if (!l) return null; return (d.seasons || []).filter(x => x.season_number > 0 && x.season_number < l.season_number).reduce((t, x) => t + (x.episode_count || 0), 0) + (l.episode_number || 0); })(),
+        next_air: d.next_episode_to_air?.air_date || null,
       });
     }
     const query = String(q || "").trim().slice(0, 80);

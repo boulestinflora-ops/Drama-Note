@@ -523,3 +523,5 @@ dialog#fiche{margin:auto auto 0;width:min(560px,100%);max-width:100%;max-height:
 .course .crs small{display:block;margin-top:4px;font-size:12px;font-weight:700;color:#0e9a70}.course .crs small.behind{color:var(--red)}
 .also{display:flex;flex-wrap:wrap;gap:6px}.also span{background:var(--bg);border-radius:999px;padding:5px 10px;font-size:12px;font-weight:600}.also em{font-style:normal;color:var(--mute);margin-left:2px}
 .card>.tog{margin:0}
+.rseg button{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rseg{display:flex;width:100%}.rseg button{flex:1 1 auto}
+.rseg button{flex:1 1 0;padding-left:6px;padding-right:6px}

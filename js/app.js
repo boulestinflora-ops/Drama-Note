@@ -155,10 +155,12 @@ function oneYearCard() {
   return `<div class="card oy"><button type="button" class="oyp" data-open="${n.tmdb_id}" aria-label="Ouvrir ${esc(n.drama?.title)}">${poster(n.drama)}</button><div><small>Il y a un an · ${new Date(at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}</small><b>Tu ${rew ? "revoyais" : "finissais"} « ${esc(n.drama?.title)} »</b><span class="hint">${a != null ? `Ta note : ${fmt(a)}` : "Pas encore noté"}${l.length > 1 ? ` · et ${l.length - 1} autre${l.length > 2 ? "s" : ""} cette semaine-là` : ""}</span></div><button type="button" class="x" data-oyclose aria-label="Masquer pour aujourd'hui">✕</button></div>`;
 }
 function renderRank() {
-  const s = salon(), mode = s ? rankMode : "moi", all = rankItems(mode);
+  const s = salon(), mode = rankMode === "tier" ? "tier" : s ? rankMode : "moi";
+  const seg = `<div class="seg rseg" role="group" aria-label="Quel classement">${s ? `<button type="button" data-rank="salon" aria-pressed="${mode === "salon"}" title="${esc(s.name)}">Le salon</button>` : ""}<button type="button" data-rank="moi" aria-pressed="${mode === "moi"}">Mes notes</button><button type="button" data-rank="tier" aria-pressed="${mode === "tier"}">Tier list</button></div>`;
+  if (mode === "tier") { $("v-classement").innerHTML = `<h2 class="vt">Classement</h2>${seg}${tierView()}`; return; }
+  const all = rankItems(mode);
   const genres = [...new Set(all.flatMap(x => genresOf(x.d)))].sort((a, b) => a.localeCompare(b, "fr"));
   const items = all.filter(x => (!rankQ || foldT(x.title + " " + (x.d?.original || "")).includes(foldT(rankQ))) && (!rankG || genresOf(x.d).includes(rankG)));
-  const seg = s ? `<div class="seg" role="group" aria-label="Quel classement"><button type="button" data-rank="salon" aria-pressed="${mode === "salon"}">${esc(s.name)}</button><button type="button" data-rank="moi" aria-pressed="${mode === "moi"}">Mes notes</button></div>` : "";
   let body;
   if (!all.length) body = mode === "salon"
     ? `<div class="empty">${emptyArt("fan")}<h3>Rien de mis en commun pour l'instant</h3><p>Note un drama, puis touche « Mettre en commun » dans sa fiche : il apparaîtra ici pour tout le salon.</p><button class="btn" data-go="liste">Aller à mes dramas</button></div>`
@@ -884,8 +886,8 @@ function showReveal(id, p, value, real, pts, fresh) {
 }
 
 // ---------- Stats (chiffres, radar, comparer, tier list, journal, bilan) ----------
-let statTab = store.get("dn-stat") || "chiffres", tierSel = null, tierWho = "moi", bilanY = new Date().getFullYear();
-const STABS = [["chiffres", "Chiffres"], ["tier", "Tier list"], ["journal", "Journal"], ["bilan", "Bilan"]];
+let statTab = ["chiffres", "journal", "bilan"].includes(store.get("dn-stat")) ? store.get("dn-stat") : "chiffres", tierSel = null, tierWho = "moi", bilanY = new Date().getFullYear();
+const STABS = [["chiffres", "Chiffres"], ["journal", "Journal"], ["bilan", "Bilan"]];
 const TIERS = [["S", "#d4224c"], ["A", "#ec5577"], ["B", "#f2c45a"], ["C", "#4fa392"], ["D", "#7a8a87"]];
 const tierFor = a => (a >= 9 ? "S" : a >= 8 ? "A" : a >= 6.5 ? "B" : a >= 5 ? "C" : "D");
 const yearOf = iso => (iso ? new Date(iso).getFullYear() : null);
@@ -903,7 +905,7 @@ function radar(series) {   // series : [{ label, color, vals: [[label, value]] }
 }
 function renderStats() {
   let h = `<h2 class="vt">Stats</h2><div class="seg" role="group" aria-label="Quelle page">${STABS.map(([k, l]) => `<button type="button" data-stab="${k}" aria-pressed="${statTab === k}">${l}</button>`).join("")}</div>`;
-  h += ({ chiffres: statsNumbers, tier: tierView, journal: journalView, bilan: bilanView })[statTab]();
+  h += ({ chiffres: statsNumbers, journal: journalView, bilan: bilanView })[statTab]?.() ?? statsNumbers();
   $("v-stats").innerHTML = h;
 }
 function statsNumbers() {
@@ -950,9 +952,9 @@ function tierView() {
   return h;
 }
 async function saveTiers(tiers) {
-  const before = S.meta.tiers; S.meta = { ...S.meta, tiers }; renderStats();
+  const before = S.meta.tiers; S.meta = { ...S.meta, tiers }; render();
   try { await act(() => API.saveMeta({ tiers }), "Tier list non enregistrée"); if (S.sharedTiers.some(t => t.user_id === S.user.id)) { await API.saveSharedTiers(tiers); S.sharedTiers = S.sharedTiers.map(t => (t.user_id === S.user.id ? { ...t, tiers } : t)); } }
-  catch { S.meta = { ...S.meta, tiers: before }; renderStats(); }
+  catch { S.meta = { ...S.meta, tiers: before }; render(); }
 }
 // Journal : tout ce qui a une date (fini, revu, abandonné), du plus récent au plus ancien.
 function journalView() {
@@ -1035,7 +1037,8 @@ async function bilanImage() {
   toast("Image téléchargée : partage-la où tu veux !");
 }
 document.addEventListener("click", async e => {
-  const t = e.target.closest("[data-stab],[data-tp],[data-tset],[data-tcancel],[data-tauto],[data-tshare],[data-tierwho],[data-by],[data-bilanimg]"); if (!t || !$("v-stats").contains(t)) return;
+  const t = e.target.closest("[data-stab],[data-tp],[data-tset],[data-tcancel],[data-tauto],[data-tshare],[data-tierwho],[data-by],[data-bilanimg]"); if (!t || !($("v-stats").contains(t) || $("v-classement").contains(t))) return;
+  const renderStats = render;   // la tier list vit dans le Classement : on redessine la vue ouverte
   const ds = t.dataset;
   if (ds.stab) { statTab = ds.stab; store.set("dn-stat", statTab); return renderStats(); }
   if (ds.tierwho) { tierWho = ds.tierwho; tierSel = null; return renderStats(); }

@@ -727,3 +727,38 @@ begin
   return g;
 end $$;
 create or replace function public.dn_version() returns integer language sql immutable set search_path = public as $$ select 6 $$;
+
+
+-- =====================================================================
+-- Version 7 : « la course » — où j'en suis dans mes dramas en cours, partagé (si je le veux) avec mes salons.
+-- Une ligne n'existe que si la personne a choisi de partager sa progression.
+-- =====================================================================
+create table if not exists public.progress (
+  user_id    uuid not null references auth.users(id) on delete cascade,
+  tmdb_id    integer not null,
+  ep         integer not null default 0 check (ep >= 0 and ep <= 2000),
+  total      integer check (total is null or (total >= 0 and total <= 2000)),
+  title      text check (char_length(title) <= 200),
+  poster     text check (char_length(poster) <= 200),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, tmdb_id)
+);
+alter table public.progress enable row level security;
+drop policy if exists progress_read on public.progress;
+create policy progress_read on public.progress for select to authenticated using (user_id = auth.uid() or public.shares_salon(user_id));
+drop policy if exists progress_ins on public.progress;
+create policy progress_ins on public.progress for insert to authenticated with check (user_id = auth.uid());
+drop policy if exists progress_upd on public.progress;
+create policy progress_upd on public.progress for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists progress_del on public.progress;
+create policy progress_del on public.progress for delete to authenticated using (user_id = auth.uid());
+-- au plus 100 dramas en cours partagés par personne
+create or replace function public.progress_cap() returns trigger language plpgsql set search_path = public as $$
+begin
+  if (select count(*) from public.progress where user_id = new.user_id) >= 100 then raise exception 'Trop de dramas en cours partagés.'; end if;
+  return new;
+end $$;
+drop trigger if exists progress_cap on public.progress;
+create trigger progress_cap before insert on public.progress for each row execute function public.progress_cap();
+revoke execute on function public.progress_cap() from public, anon, authenticated;
+create or replace function public.dn_version() returns integer language sql immutable set search_path = public as $$ select 7 $$;

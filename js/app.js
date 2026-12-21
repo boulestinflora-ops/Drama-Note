@@ -24,7 +24,7 @@ const critLabel = k => [...BASE, ...EXTRA, ...customCrit()].find(x => x[0] === k
 
 // ---------- état ----------
 const S = { user: null, profile: null, meta: { extras: [] }, notes: new Map(), salons: [], names: new Map(), published: [], guesses: [], index: [], sharedTiers: [], version: 1, loaded: false };
-const v2 = () => S.version >= 2, v3 = () => S.version >= 3, v4 = () => S.version >= 4;
+const v2 = () => S.version >= 2, v3 = () => S.version >= 3, v4 = () => S.version >= 4, v7 = () => S.version >= 7;
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
 const salon = () => S.salons.find(s => s.id === store.get("dn-salon")) || S.salons[0] || null;
 const memberIds = s => (s?.members || []).map(m => m.user_id);
@@ -82,7 +82,7 @@ async function loadAll() {
   S.guesses = (d.guesses || []).map(g => ({ ...g, value: g.value == null ? null : Number(g.value), real: g.real == null ? null : Number(g.real) }));
   S.version = d.version || 1;
   S.index = d.index || S.published.map(p => ({ user_id: p.user_id, tmdb_id: p.tmdb_id, drama: p.drama, published_at: p.published_at }));
-  S.sharedTiers = d.sharedTiers || []; S.votes = d.votes || []; S.myCode = d.myCode || null;
+  S.sharedTiers = d.sharedTiers || []; S.votes = d.votes || []; S.myCode = d.myCode || null; S.progress = d.progress || [];
   for (const n of S.notes.values()) n.extra = n.extra || {};
   S.loaded = true;
   window.dispatchEvent(new Event("dn-loaded"));
@@ -365,10 +365,29 @@ document.addEventListener("click", e => {
 document.addEventListener("input", e => { if (e.target.id === "listQ") { listQ = e.target.value; renderList(); } });
 
 // Écrit une note (avec mise à jour immédiate de l'écran) ; en cas d'échec, l'écran revient en arrière.
+// La course : je partage (si je l'ai choisi) l'épisode où j'en suis dans mes dramas en cours.
+const shareProg = () => v7() && !!S.meta?.prefs?.progress;
+function progRow(n) { return { tmdb_id: n.tmdb_id, ep: n.ep || 0, total: n.drama?.episodes || null, title: (n.drama?.title || "").slice(0, 200), poster: (n.drama?.poster || "").slice(0, 200) || null }; }
+function syncProgress(n) {
+  if (!shareProg() || !n) return;
+  const live = n.status === "en_cours" && !n.extra?.trashed_at;
+  const mine = S.progress.filter(r => r.user_id === S.user.id);
+  if (live) { S.progress = mine.filter(r => r.tmdb_id !== n.tmdb_id).concat({ ...progRow(n), user_id: S.user.id, updated_at: new Date().toISOString() }).concat(S.progress.filter(r => r.user_id !== S.user.id)); API.putProgress([progRow(n)]).catch(() => {}); }
+  else if (mine.some(r => r.tmdb_id === n.tmdb_id)) { S.progress = S.progress.filter(r => !(r.user_id === S.user.id && r.tmdb_id === n.tmdb_id)); API.dropProgress([n.tmdb_id]).catch(() => {}); }
+}
+async function setShareProg(on) {
+  const prefs = { ...(S.meta?.prefs || {}), progress: on };
+  try {
+    await act(() => API.saveMeta({ prefs }), "Réglage impossible"); S.meta = { ...S.meta, prefs };
+    if (on) { const rows = liveNotes().filter(n => n.status === "en_cours").map(progRow); await API.putProgress(rows); }
+    else await API.dropProgress();
+    await loadAll(); render(); toast(on ? "Ta progression est partagée avec tes salons." : "Ta progression n'est plus partagée.");
+  } catch {}
+}
 async function saveNote(row) {
   const before = S.notes.get(row.tmdb_id);
   S.notes.set(row.tmdb_id, { ...before, ...row, updated_at: new Date().toISOString() });
-  try { const r = await API.saveNote(clean(S.notes.get(row.tmdb_id))); S.notes.set(r.tmdb_id, { ...r, global: r.global == null ? null : Number(r.global), extra: r.extra || row.extra || {} }); return r; }
+  try { const r = await API.saveNote(clean(S.notes.get(row.tmdb_id))); S.notes.set(r.tmdb_id, { ...r, global: r.global == null ? null : Number(r.global), extra: r.extra || row.extra || {} }); syncProgress(S.notes.get(r.tmdb_id)); return r; }
   catch (e) { if (before) S.notes.set(row.tmdb_id, before); else S.notes.delete(row.tmdb_id); throw e; }
 }
 const clean = n => ({ tmdb_id: n.tmdb_id, drama: n.drama || {}, crit: n.crit || {}, global: n.global ?? null, status: n.status || "a_voir", ep: n.ep ?? null, seen_at: n.seen_at || null, ...(v2() ? { extra: n.extra || {} } : {}) });
@@ -756,6 +775,22 @@ function pileHtml(D, name) {
     <p class="q2">Quelle moyenne a donnée ${esc(name)} ?</p><div class="nchips" role="group" aria-label="Ton pari">${NOTES.map(v => `<button type="button" data-betv="${id}:${v}" aria-pressed="${sel === v}">${fmt(v)}</button>`).join("")}</div>${sel != null && sel < 5 ? "" : `<button type="button" class="btn link small" data-betlow="${id}">Moins de 5 ?</button>`}${betSel["low" + id] ? `<div class="nchips low">${LOW.map(v => `<button type="button" data-betv="${id}:${v}" aria-pressed="${sel === v}">${fmt(v)}</button>`).join("")}</div>` : ""}
     <div class="row center"><button type="button" class="btn gold" data-reveal="${id}" ${sel == null ? "disabled" : ""}>${sel == null ? "Choisis ton pari" : "Retourner la carte"}</button>${toReveal.length > 1 ? `<button type="button" class="btn ghost" data-duoskip>Passer</button>` : ""}</div>${v2() ? `<button type="button" class="btn link small" data-peek="${id}">Voir sa note sans parier</button>` : ""}</div>`;
 }
+// La course : nos dramas en cours en commun, épisode par épisode.
+function courseHtml(p, name) {
+  if (!v7()) return "";
+  const mineLive = liveNotes().filter(n => n.status === "en_cours");
+  if (!shareProg()) return mineLive.length ? `<div class="sec course"><h4>La course</h4><p class="hint">Partage l'épisode où tu en es dans tes dramas en cours : quand vous suivez le même drama, vous voyez qui est en avance.</p><button type="button" class="btn small jade" data-shareprog="1">Partager ma progression</button></div>` : "";
+  const hers = new Map(S.progress.filter(r => r.user_id === p).map(r => [r.tmdb_id, r]));
+  const both = mineLive.filter(n => hers.has(n.tmdb_id)).sort((a, b) => String(watchedAt(b)).localeCompare(String(watchedAt(a))));
+  const onlyHer = [...hers.values()].filter(r => !mineLive.some(n => n.tmdb_id === r.tmdb_id)).slice(0, 4);
+  if (!hers.size) return `<div class="sec course"><h4>La course</h4><p class="hint">${esc(name)} ne partage pas encore sa progression. Dès qu'elle l'activera dans Plus, vos dramas en cours en commun apparaîtront ici.</p></div>`;
+  const bar = (ep, tot, cls) => `<div class="cbar ${cls}"><i style="width:${tot ? Math.min(100, ep / tot * 100) : 0}%"></i></div>`;
+  return `<div class="sec course"><h4>La course</h4>${both.map(n => {
+    const me = n.ep || 0, her = hers.get(n.tmdb_id).ep || 0, tot = n.drama?.episodes || hers.get(n.tmdb_id).total, d = me - her;
+    const msg = d === 0 ? "À égalité : vous êtes au même épisode !" : d > 0 ? `Tu as ${d} épisode${d > 1 ? "s" : ""} d'avance.` : `Plus que ${-d} épisode${d < -1 ? "s" : ""} pour rattraper ${esc(name)} !`;
+    return `<button type="button" class="crs" data-open="${n.tmdb_id}">${poster(n.drama)}<div><b>${esc(n.drama?.title)}</b><div class="crow2"><span>Toi</span>${bar(me, tot, "me")}<em>ép. ${me}</em></div><div class="crow2"><span>${esc(name)}</span>${bar(her, tot, "her")}<em>ép. ${her}</em></div><small class="${d < 0 ? "behind" : ""}">${msg}</small></div></button>`;
+  }).join("") || `<p class="hint">Vous ne suivez pas encore le même drama en ce moment.</p>`}${onlyHer.length ? `<p class="q">${esc(name)} regarde aussi</p><div class="also">${onlyHer.map(r => `<span>${esc(r.title || "")} <em>ép. ${r.ep}${r.total ? `/${r.total}` : ""}</em></span>`).join("")}</div>` : ""}</div>`;
+}
 // Ce que l'autre a vu et pas moi (meilleures notes d'abord quand on les voit).
 function recoHtml(D, name) {
   const ids = [...D.idx.keys()].filter(id => !S.notes.has(id) || S.notes.get(id).extra?.trashed_at);
@@ -808,7 +843,7 @@ function renderDuo() {
     const cmp = D.both.filter(id => D.hers.has(id));
     if (cmp.length) h += `<div class="sec"><h4>Vos notes côte à côte <small>${cmp.length}</small></h4>${cmp.map(id => { const m = D.mine.get(id), hr = D.hers.get(id); return `<button type="button" class="cmprow" data-open="${id}">${poster(m.drama)}<b>${esc(m.drama?.title)}</b><span>Toi <i>${fmt(avgOf(m))}</i></span><span>${esc(name)} <i>${fmt(avgOf(hr))}</i></span></button>`; }).join("")}</div>`;
   }
-  h += recoHtml(D, name) + accordsHtml(D, name) + feedHtml(s);
+  h += courseHtml(p, name) + recoHtml(D, name) + accordsHtml(D, name) + feedHtml(s);
   if (!D.both.length && !D.idx.size) h += `<div class="empty">${emptyArt("glasses")}<h3>Pas encore de drama en commun</h3><p>Quand vous aurez tous les deux mis en commun vos notes d'un même drama, sa carte apparaîtra ici.</p></div>`;
   h += badgesHtml(D);
   el.innerHTML = h;
@@ -1032,6 +1067,7 @@ function renderPlus() {
   const ex = S.meta?.extras || [], trash = [...S.notes.values()].filter(n => n.extra?.trashed_at).sort((a, b) => String(b.extra.trashed_at).localeCompare(String(a.extra.trashed_at)));
   let h = `<h2 class="vt">Plus</h2><div class="plus">`;
   if (S.myCode) h += `<div class="card"><h3>Mon code</h3>${myCodeBox()}</div>`;
+  if (v7()) h += `<div class="card"><div class="tog"><div><b>Partager ma progression</b><small>Tes ami·es de salon voient l'épisode où tu en es dans tes dramas en cours (pour « La course » dans Ensemble). Jamais tes notes.</small></div><button type="button" class="sw2" role="switch" aria-checked="${shareProg()}" aria-label="Partager ma progression" data-shareprog="${shareProg() ? "0" : "1"}"><i></i></button></div></div>`;
   h += `<div class="card"><h3>Mes salons</h3>${S.salons.map(s => `<div class="salon"><div class="row" style="justify-content:space-between"><b>${esc(s.name)}</b>${s.id === salon()?.id ? `<span class="tag">Affiché</span>` : `<button type="button" class="btn link" data-usesalon="${s.id}">Afficher</button>`}</div><div class="hint">${memberIds(s).map(u => esc(nameOf(u))).join(", ")}</div>`
     + betBox(s)
     + `<div class="row"><span class="code" aria-label="Clé du salon">${esc(s.invite_code)}</span><button type="button" class="btn small ghost" data-copykey="${esc(s.invite_code)}">Copier la clé</button><button type="button" class="btn small gold" data-invite="${s.id}">Inviter</button>${v4() ? `<button type="button" class="btn small ghost" data-addcode="${s.id}">Ajouter avec un code</button>` : ""}${s.owner_id === S.user.id ? `<button type="button" class="btn small ghost" data-renew="${s.id}">Nouvelle clé</button><button type="button" class="btn small ghost" data-rename="${s.id}">Renommer</button>` : ""}<button type="button" class="btn link" data-leave="${s.id}">Quitter</button></div></div>`).join("") || `<p class="hint">Aucun salon pour l'instant. Tu peux très bien noter seul·e : les salons servent seulement à comparer avec des ami·es.</p>`}
@@ -1220,7 +1256,7 @@ document.addEventListener("change", e => { if (e.target.id === "importF" && e.ta
 // ---------- clics globaux ----------
 document.addEventListener("click", async e => {
   if (e.target.closest("[data-start],[data-epq],[data-stale],[data-addq]") || !e.target.isConnected) return;
-  const t = e.target.closest("[data-betv],[data-betlow],[data-duoskip],[data-duonext],[data-wish],[data-allbadges],[data-betinfo],[data-betmenu],[data-salons],[data-copykey],[data-sharecode],[data-addcode],[data-open],[data-add],[data-go],[data-ep1],[data-rank],[data-partner],[data-reveal],[data-peek],[data-betmode],[data-betyes],[data-betno],[data-oyclose],[data-invite],[data-renew],[data-rename],[data-leave],[data-usesalon],[data-export],[data-csv],[data-restore],[data-import],[data-untrash],[data-purge],[data-cdel],[data-logout],[data-delacc],[data-newkey],[data-keyok],[data-close]");
+  const t = e.target.closest("[data-shareprog],[data-betv],[data-betlow],[data-duoskip],[data-duonext],[data-wish],[data-allbadges],[data-betinfo],[data-betmenu],[data-salons],[data-copykey],[data-sharecode],[data-addcode],[data-open],[data-add],[data-go],[data-ep1],[data-rank],[data-partner],[data-reveal],[data-peek],[data-betmode],[data-betyes],[data-betno],[data-oyclose],[data-invite],[data-renew],[data-rename],[data-leave],[data-usesalon],[data-export],[data-csv],[data-restore],[data-import],[data-untrash],[data-purge],[data-cdel],[data-logout],[data-delacc],[data-newkey],[data-keyok],[data-close]");
   if (!t) return;
   const ds = t.dataset;
   if (ds.ep1) { e.stopPropagation(); nextEp(Number(ds.ep1)); return; }
@@ -1239,6 +1275,7 @@ document.addEventListener("click", async e => {
   if ("oyclose" in ds) { store.set("dn-oy", new Date().toDateString()); return render(); }
   if (ds.betyes || ds.betno) { const id = ds.betyes || ds.betno; try { await act(() => API.answerBetOff(id, !!ds.betyes)); await loadAll(); render(); const now = S.salons.find(x => x.id === id); toast(ds.betno ? "Proposition retirée : le mode pari reste activé." : now?.bet_mode === false ? "Tout le monde a accepté : le mode pari est coupé." : "Accord enregistré. On attend les autres membres."); } catch {} return; }
   if (ds.invite) return invite(ds.invite);
+  if (ds.shareprog) return setShareProg(ds.shareprog === "1");
   if (ds.betv) { const [id, v] = ds.betv.split(":"); betSel[id] = betSel[id] === Number(v) ? null : Number(v); return renderDuo(); }
   if (ds.betlow) { betSel["low" + ds.betlow] = true; return renderDuo(); }
   if ("duoskip" in ds) { duoSkip++; return renderDuo(); }

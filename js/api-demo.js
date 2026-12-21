@@ -96,7 +96,7 @@
         published: S.published.filter(p => canSee(u, p)),
         guesses: S.guesses.filter(g => g.user_id === u || g.target_id === u),
         index: S.published.filter(p => shares(u, p.user_id)).map(p => ({ user_id: p.user_id, tmdb_id: p.tmdb_id, drama: p.drama, published_at: p.published_at })),
-        sharedTiers: (S.sharedTiers || []).filter(t => shares(u, t.user_id)).map(t => t.user_id === u ? t : { ...t, tiers: Object.fromEntries(Object.entries(t.tiers || {}).filter(([k]) => canSee(u, { user_id: t.user_id, tmdb_id: Number(k) }))) }), version: ({ "1": 1, "2": 2, "3": 3 })[localStorage.getItem("dn-demo-base")] || 4, myCode: myCode(u), votes: (S.votes || []).filter(v => mySalons(u).includes(v.salon_id)),
+        sharedTiers: (S.sharedTiers || []).filter(t => shares(u, t.user_id)).map(t => t.user_id === u ? t : { ...t, tiers: Object.fromEntries(Object.entries(t.tiers || {}).filter(([k]) => canSee(u, { user_id: t.user_id, tmdb_id: Number(k) }))) }), version: ({ "1": 1, "2": 2, "3": 3 })[localStorage.getItem("dn-demo-base")] || 7, progress: (S.progress || []).filter(r => r.user_id === u || S.members.some(m => m.user_id === r.user_id && S.members.some(x => x.salon_id === m.salon_id && x.user_id === u))), myCode: myCode(u), votes: (S.votes || []).filter(v => mySalons(u).includes(v.salon_id)),
       });
     },
     async saveProfile(patch) { need(); flaky(); S.profiles[me()] = { ...S.profiles[me()], ...patch, id: me() }; save(); return wait(S.profiles[me()]); },
@@ -149,6 +149,8 @@
     async saveSharedTiers(tiers) { need(); S.sharedTiers = (S.sharedTiers || []).filter(t => t.user_id !== me()).concat({ user_id: me(), tiers, updated_at: now() }); save(); return wait(null); },
     async unshareTiers() { need(); S.sharedTiers = (S.sharedTiers || []).filter(t => t.user_id !== me()); save(); return wait(null); },
     async importNotes(rows) { need(); for (const r of rows) await this.saveNote(r); },
+    async putProgress(rows) { need(); S.progress = (S.progress || []).filter(r => !(r.user_id === me() && rows.some(x => x.tmdb_id === r.tmdb_id))).concat(rows.map(r => ({ ...r, user_id: me(), updated_at: now() }))); save(); return wait(rows); },
+    async dropProgress(ids) { need(); S.progress = (S.progress || []).filter(r => !(r.user_id === me() && (!ids || ids.includes(r.tmdb_id)))); save(); return wait(null); },
     async addByCode(sid, c) {
       need(); flaky(); if (!S.members.some(m => m.salon_id === sid && m.user_id === me())) throw new Error("Tu ne fais pas partie de ce salon.");
       const k = String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, ""), who = Object.keys(S.codes || {}).find(u => S.codes[u] === k) || ({ LEA4DEMO: "u-lea", CAMI4DEM: "u-camille" })[k];

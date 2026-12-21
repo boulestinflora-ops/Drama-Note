@@ -54,7 +54,7 @@
     },
     async loadAll() {
       const v = await this.version();
-      const [profile, meta, notes, salons, profiles, published, guesses, index, tiers, votes, myCode] = await Promise.all([
+      const [profile, meta, notes, salons, profiles, published, guesses, index, tiers, votes, myCode, progress] = await Promise.all([
         one(sb.from("profiles").select("*").eq("id", uid).maybeSingle()),
         one(sb.from("user_meta").select("*").eq("user_id", uid).maybeSingle()),
         all(() => sb.from("notes").select("*").eq("user_id", uid).order("tmdb_id")),
@@ -66,8 +66,9 @@
         v >= 3 ? one(sb.rpc("visible_tiers")) : v >= 2 ? one(sb.from("shared_tiers").select("*")) : Promise.resolve([]),
         v >= 3 ? one(sb.from("bet_votes").select("*")) : Promise.resolve([]),
         v >= 4 ? one(sb.rpc("my_code")) : Promise.resolve(null),
+        v >= 7 ? one(sb.from("progress").select("*")) : Promise.resolve([]),
       ]);
-      return { version: v, profile, meta, notes, salons, profiles, published, guesses, index, sharedTiers: tiers, votes, myCode };
+      return { version: v, profile, meta, notes, salons, profiles, published, guesses, index, sharedTiers: tiers, votes, myCode, progress };
     },
     async saveProfile(patch) { return one(sb.from("profiles").upsert({ id: uid, ...patch }).select().single()); },
     async saveMeta(patch) { return one(sb.from("user_meta").upsert({ user_id: uid, ...patch }).select().single()); },
@@ -96,6 +97,9 @@
     async importNotes(rows) {
       for (let i = 0; i < rows.length; i += 200) fail((await sb.from("notes").upsert(rows.slice(i, i + 200).map(r => ({ ...r, user_id: uid })))).error, "La restauration a échoué.");
     },
+    // La course : ma progression partagée (rows : [{ tmdb_id, ep, total, title, poster }]).
+    async putProgress(rows) { if (!rows.length) return []; return one(sb.from("progress").upsert(rows.map(r => ({ ...r, user_id: uid, updated_at: new Date().toISOString() }))).select()); },
+    async dropProgress(ids) { let q = sb.from("progress").delete().eq("user_id", uid); if (ids) q = q.in("tmdb_id", ids); fail((await q).error); },
     async addByCode(salon, code) { return one(sb.rpc("add_member_by_code", { p_salon: salon, p_code: code })); },
     async createSalon(name) { return one(sb.rpc("create_salon", { p_name: name })); },
     async joinSalon(code) { const s = await one(sb.rpc("join_salon", { p_code: code })); return s && s.id ? s : null; },

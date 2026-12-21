@@ -62,9 +62,13 @@ function ask(title, text, yes = "Confirmer") {
 function hash(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); }
 const PAL = [["#e0294f", "#8f1636"], ["#4fa392", "#2a5f55"], ["#ec5577", "#b31b3f"], ["#2f7f6f", "#1f4c44"], ["#f48aa2", "#d4224c"], ["#3a8f7e", "#2a5249"], ["#b31b3f", "#5c1024"]];
 function poster(d, size = "w185") {
+  if (!d?.poster && window.DNCards) return window.DNCards.card(d, "poster");
   const [a, b] = PAL[hash(d?.title || "") % PAL.length];
   return `<span class="poster" style="--c1:${a};--c2:${b}">${d?.poster ? `<img src="https://image.tmdb.org/t/p/${size}${esc(d.poster)}" alt="" loading="lazy">` : `<b>${esc(d?.title || "")}</b>`}</span>`;
 }
+// Petite carte illustrée au-dessus des écrans vides.
+const EMPTY_PAL = [["#d4224c", "#8f1636"], ["#2f7f6f", "#1f4c44"], ["#ec5577", "#b31b3f"]];
+const emptyArt = m => (window.DNCards ? window.DNCards.tile(m, EMPTY_PAL[hash(m) % 3], "", "etile") : "");
 const dramaOf = id => S.notes.get(id)?.drama || S.index.find(p => p.tmdb_id === id)?.drama || null;
 
 // ---------- chargement ----------
@@ -155,8 +159,8 @@ function renderRank() {
   const seg = s ? `<div class="seg" role="group" aria-label="Quel classement"><button type="button" data-rank="salon" aria-pressed="${mode === "salon"}">${esc(s.name)}</button><button type="button" data-rank="moi" aria-pressed="${mode === "moi"}">Mes notes</button></div>` : "";
   let body;
   if (!all.length) body = mode === "salon"
-    ? `<div class="empty"><h3>Rien de mis en commun pour l'instant</h3><p>Note un drama, puis touche « Mettre en commun » dans sa fiche : il apparaîtra ici pour tout le salon.</p><button class="btn" data-go="liste">Aller à ma liste</button></div>`
-    : `<div class="empty"><h3>Ton classement est vide</h3><p>Ajoute un drama que tu as vu et donne-lui ta note.</p><button class="btn gold" data-add>+ Ajouter un drama</button></div>`;
+    ? `<div class="empty">${emptyArt("fan")}<h3>Rien de mis en commun pour l'instant</h3><p>Note un drama, puis touche « Mettre en commun » dans sa fiche : il apparaîtra ici pour tout le salon.</p><button class="btn" data-go="liste">Aller à ma liste</button></div>`
+    : `<div class="empty">${emptyArt("crown")}<h3>Ton classement est vide</h3><p>Ajoute un drama que tu as vu et donne-lui ta note.</p><button class="btn gold" data-add>+ Ajouter un drama</button></div>`;
   else {
     const filters = all.length > 5 ? `<div class="filters"><input class="search" id="rankQ" type="search" placeholder="Chercher dans le classement" value="${esc(rankQ)}" aria-label="Chercher dans le classement">${genres.length > 1 ? `<select id="rankG" aria-label="Filtrer par genre"><option value="">Tous les genres</option>${genres.map(g => `<option ${g === rankG ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>` : ""}</div>` : "";
     const top = items.slice(0, 3), filtered = rankQ || rankG;
@@ -192,7 +196,7 @@ function renderList() {
   const all = live.filter(n => (!listQ || foldT(n.drama?.title + " " + n.drama?.original).includes(foldT(listQ))) && (!listP || (n.drama?.platforms || []).includes(listP)) && (!listG || genresOf(n.drama).includes(listG)));
   const keepFocus = document.activeElement?.id === "listQ";
   let html = `<h2 class="vt">Ma liste</h2>`;
-  if (!live.length) html += `<div class="empty"><h3>Bienvenue !</h3><p>Ajoute les dramas que tu regardes, que tu as vus ou que tu veux voir.</p><button class="btn gold" data-add>+ Ajouter un drama</button></div>`;
+  if (!live.length) html += `<div class="empty">${emptyArt("sparkle")}<h3>Bienvenue !</h3><p>Ajoute les dramas que tu regardes, que tu as vus ou que tu veux voir.</p><button class="btn gold" data-add>+ Ajouter un drama</button></div>`;
   else {
     if (live.length >= 5 && !store.get("dn-keyok-" + S.user.id)) html += `<div class="card keyrem"><b>🔑 Ta clé est-elle en lieu sûr ?</b><p class="hint">Tu as déjà ${live.length} dramas. Ton compte n'a pas d'e-mail : si ce navigateur est vidé ou si tu changes de téléphone, seule ta clé de récupération permet de tout retrouver.</p><div class="row"><button type="button" class="btn small jade" data-keyok>Oui, je l'ai gardée</button><button type="button" class="btn small ghost" data-newkey>Créer une nouvelle clé</button></div></div>`;
     html += `<input class="search" id="listQ" type="search" placeholder="Chercher dans ma liste" value="${esc(listQ)}" aria-label="Chercher dans ma liste">`;
@@ -463,6 +467,9 @@ const BADGES = [
   ["onde", "Même longueur d'onde", "3 dramas au même rang dans vos deux tier lists", D => { const a = S.meta?.tiers || {}, b = S.sharedTiers.find(t => t.user_id === D.p)?.tiers || {}; return [Object.keys(a).filter(id => a[id] && a[id] === b[id] && canSee({ user_id: D.p, tmdb_id: Number(id) })).length, 3]; }],
   ["revu", "Encore une fois", "Revoir un drama jusqu'au bout", () => [liveNotes().filter(n => (n.extra?.rewatches || []).length).length, 1]],
 ];
+// Symbole et couleurs de chaque badge (dessinés comme les cartes de la version d'origine).
+const BADGE_ART = { pari1: ["dice", ["#d4224c", "#8f1636"]], devin: ["target", ["#ec5577", "#b31b3f"]], voyante: ["moon", ["#7a3fa0", "#3d1d58"]], cartes10: ["fan", ["#d4224c", "#5c1024"]], marathon: ["clock", ["#2f7f6f", "#1f4c44"]], ames: ["rings", ["#f48aa2", "#d4224c"]], inverse: ["sunmoon", ["#4fa392", "#b31b3f"]], soude: ["heart", ["#e0294f", "#8f1636"]], thrill: ["glasses", ["#3a4a5c", "#151d27"]], explo: ["plane", ["#3a8f7e", "#2a5249"]], onde: ["pulse", ["#4fa392", "#2a5f55"]], revu: ["sparkle", ["#f2a33a", "#b5651d"]] };
+const badgeTile = k => (window.DNCards ? window.DNCards.tile(...(BADGE_ART[k] || ["star", ["#d4224c", "#8f1636"]]), "", "btile") : "");
 function badgeState(D) { return BADGES.map(([k, name, desc, f]) => { const [n, goal, txt] = f(D); return { k, name, desc, n: Math.min(n, goal), goal, txt, won: n >= goal }; }); }
 // Enregistre la date des badges tout juste gagnés ; renvoie ceux-là (pour les fêter).
 async function claimBadges(D) {
@@ -475,7 +482,7 @@ async function claimBadges(D) {
 }
 function badgePanel(D) {
   const st = badgeState(D), won = st.filter(b => b.won).length, have = S.meta?.badges || {};
-  return `<details class="card badges"${won ? "" : " open"}><summary><b>Badges du duo</b> <span class="hint">${won} sur ${st.length}</span></summary><div class="bdg">${st.map(b => `<div class="bd ${b.won ? "won" : ""}"><i aria-hidden="true">${b.won ? "★" : "☆"}</i><b>${esc(b.name)}</b><small>${esc(b.desc)}</small>${b.won ? `<em>${have[b.k] ? `Gagné le ${new Date(have[b.k]).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}` : "Gagné"}</em>` : `<span class="bp" aria-hidden="true"><span style="width:${Math.round(b.n / b.goal * 100)}%"></span></span><em>${esc(b.txt || `${b.n}/${b.goal}`)}</em>`}</div>`).join("")}</div></details>`;
+  return `<details class="card badges"${won ? "" : " open"}><summary><b>Badges du duo</b> <span class="hint">${won} sur ${st.length}</span></summary><div class="bdg">${st.map(b => `<div class="bd ${b.won ? "won" : ""}">${badgeTile(b.k) || `<i aria-hidden="true">${b.won ? "★" : "☆"}</i>`}<b>${esc(b.name)}</b><small>${esc(b.desc)}</small>${b.won ? `<em>${have[b.k] ? `Gagné le ${new Date(have[b.k]).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}` : "Gagné"}</em>` : `<span class="bp" aria-hidden="true"><span style="width:${Math.round(b.n / b.goal * 100)}%"></span></span><em>${esc(b.txt || `${b.n}/${b.goal}`)}</em>`}</div>`).join("")}</div></details>`;
 }
 
 // Mode pari d'un salon : état, proposition en cours de le couper (il faut l'accord de toutes les membres), boutons.
@@ -494,9 +501,9 @@ function betBox(s) {
 const pendingVotes = () => S.salons.filter(s => votesOf(s).length && !votesOf(s).some(v => v.user_id === S.user.id));
 function renderDuo() {
   const s = salon(), el = $("v-ensemble");
-  if (!s) { el.innerHTML = `<h2 class="vt">Ensemble</h2><div class="empty"><h3>Le jeu se joue à deux</h3><p>Crée un salon et envoie le lien à un·e ami·e, ou rejoins le sien avec son code.</p><button class="btn" data-go="plus">Créer ou rejoindre un salon</button></div>`; return; }
+  if (!s) { el.innerHTML = `<h2 class="vt">Ensemble</h2><div class="empty">${emptyArt("dice")}<h3>Le jeu se joue à deux</h3><p>Crée un salon et envoie le lien à un·e ami·e, ou rejoins le sien avec son code.</p><button class="btn" data-go="plus">Créer ou rejoindre un salon</button></div>`; return; }
   const p = partner();
-  if (!p) { el.innerHTML = `<h2 class="vt">Ensemble</h2><div class="empty"><h3>Tu es seul·e dans « ${esc(s.name)} »</h3><p>Invite un·e ami·e avec ce lien. Dès que le lien est ouvert, vous pouvez jouer.</p><p class="code">${esc(s.invite_code)}</p><button class="btn gold" data-invite="${s.id}">Partager le lien d'invitation</button></div>`; return; }
+  if (!p) { el.innerHTML = `<h2 class="vt">Ensemble</h2><div class="empty">${emptyArt("rings")}<h3>Tu es seul·e dans « ${esc(s.name)} »</h3><p>Invite un·e ami·e avec ce lien. Dès que le lien est ouvert, vous pouvez jouer.</p><p class="code">${esc(s.invite_code)}</p><button class="btn gold" data-invite="${s.id}">Partager le lien d'invitation</button></div>`; return; }
   const D = duoStats(p), name = dispName(p);
   const others = memberIds(s).filter(u => u !== S.user.id);
   const revealed = id => guessOf(S.user.id, p, id)?.revealed_at;
@@ -514,7 +521,7 @@ function renderDuo() {
     const toReveal = D.both.filter(id => !revealed(id));
     if (toReveal.length) {
       h += `<h3 class="group">À retourner · ${toReveal.length}</h3>`;
-      h += toReveal.map(id => { const d = D.mine.get(id).drama, mv = avgOf(D.mine.get(id)), start = num(mv) ? Math.round(mv * 2) / 2 : 7; return `<div class="cardgame">${poster(d)}<div><b>${esc(d?.title)}</b><div class="hint">Ta moyenne : ${fmt(mv)}. Et celle de ${esc(name)} ?</div></div><div class="bet"><div class="row"><label for="bet-${id}">Ton pari</label><output class="betv" id="bv-${id}">${fmt(start)}</output></div><input type="range" id="bet-${id}" data-bet="${id}" min="0" max="10" step="0.5" value="${start}"><button type="button" class="btn gold" data-reveal="${id}">Retourner la carte</button>${v2() ? `<button type="button" class="btn link" data-peek="${id}">Voir sa note sans parier</button>` : ""}</div></div>`; }).join("");
+      h += toReveal.map(id => { const d = D.mine.get(id).drama, mv = avgOf(D.mine.get(id)), start = num(mv) ? Math.round(mv * 2) / 2 : 7; return `<div class="cardgame">${window.DNCards ? window.DNCards.back() : poster(d)}<div><b>${esc(d?.title)}</b><div class="hint">Ta moyenne : ${fmt(mv)}. Et celle de ${esc(name)} ?</div></div><div class="bet"><div class="row"><label for="bet-${id}">Ton pari</label><output class="betv" id="bv-${id}">${fmt(start)}</output></div><input type="range" id="bet-${id}" data-bet="${id}" min="0" max="10" step="0.5" value="${start}"><button type="button" class="btn gold" data-reveal="${id}">Retourner la carte</button>${v2() ? `<button type="button" class="btn link" data-peek="${id}">Voir sa note sans parier</button>` : ""}</div></div>`; }).join("");
     } else if (D.both.length) h += `<div class="card">Toutes les cartes sont retournées. La prochaine arrivera quand vous aurez mis en commun un nouveau drama tous les deux.</div>`;
     if (onlyHer.length) h += `<h3 class="group">${esc(name)} l'a noté, pas encore toi · ${onlyHer.length}</h3><ul class="list">${onlyHer.map(id => { const d = D.idx.get(id).drama, n = S.notes.get(id), seen = revealed(id); return `<li><div class="item norank" role="button" tabindex="0" data-open="${id}">${poster(d)}<span><span class="t">${esc(d?.title)}</span><span class="s">${seen ? `Sa note : ${fmt(avgOf(D.hers.get(id)))}` : n ? (avgOf(n) != null ? "Mets tes notes en commun pour parier" : "Note-le pour parier") : "Ajoute-le si tu l'as vu"}</span></span>${!seen && v2() ? `<button type="button" class="btn link small" data-peek="${id}">Voir</button>` : `<span></span>`}</div></li>`; }).join("")}</ul>`;
     const done = D.myCards.filter(c => D.mine.has(c.id));
@@ -525,7 +532,7 @@ function renderDuo() {
     if (cmp.length) h += `<h3 class="group">Vos notes côte à côte · ${cmp.length}</h3>` + cmp.map(id => { const m = D.mine.get(id), hr = D.hers.get(id), acc = accordOf(m, hr); return `<div class="cardgame" data-open="${id}" style="cursor:pointer">${poster(m.drama)}<div><b>${esc(m.drama?.title)}</b><div class="hint">${num(acc) ? `Accord ${Math.round(acc)} %` : ""}</div></div><div class="reveal"><div><small>Toi</small><b>${fmt(avgOf(m))}</b></div><div><small>${esc(name)}</small><b>${fmt(avgOf(hr))}</b></div><div><small>Écart</small><b>${fmt(Math.abs((avgOf(m) ?? 0) - (avgOf(hr) ?? 0)))}</b></div></div></div>`; }).join("");
     if (onlyHer.length) h += `<h3 class="group">${esc(name)} l'a noté, pas encore toi · ${onlyHer.length}</h3><ul class="list">${onlyHer.map(id => { const d = D.idx.get(id).drama, hr = D.hers.get(id); return `<li><button type="button" class="item norank" data-open="${id}">${poster(d)}<span><span class="t">${esc(d?.title)}</span><span class="s">${S.notes.has(id) ? "Dans ta liste" : "Ajoute-le si tu l'as vu"}</span></span><span class="score">${fmt(avgOf(hr))}</span></button></li>`; }).join("")}</ul>`;
   }
-  if (!D.both.length && !onlyHer.length) h += `<div class="empty"><h3>Pas encore de drama en commun</h3><p>Quand vous aurez tous les deux mis en commun vos notes d'un même drama, sa carte apparaîtra ici.</p></div>`;
+  if (!D.both.length && !onlyHer.length) h += `<div class="empty">${emptyArt("glasses")}<h3>Pas encore de drama en commun</h3><p>Quand vous aurez tous les deux mis en commun vos notes d'un même drama, sa carte apparaîtra ici.</p></div>`;
   h += badgePanel(D);
   el.innerHTML = h;
   claimBadges(D).then(f => { if (f.length && !document.querySelector("#revealDlg[open]")) toast(f.length > 1 ? `${f.length} nouveaux badges du duo !` : `Nouveau badge du duo : ${f[0].name}`); });
@@ -553,7 +560,7 @@ function showReveal(id, p, value, real, pts, fresh) {
   if (!d) { d = document.createElement("dialog"); d.id = "revealDlg"; d.setAttribute("aria-labelledby", "rvT"); document.body.appendChild(d); d.addEventListener("click", e => { if (e.target === d || e.target.closest("[data-rvclose]")) d.close(); }); }
   const dr = dramaOf(id), name = dispName(p);
   const verdict = pts == null ? "Carte retournée" : pts === 10 ? "Pile juste !" : pts >= 8 ? "Presque !" : pts >= 4 ? "Pas loin" : "Raté…";
-  d.innerHTML = `<div class="rv ${pts === 10 ? "perfect" : ""}"><div class="flip"><div class="face back" aria-hidden="true">?</div><div class="face front">${poster(dr, "w342")}</div></div><h2 id="rvT">${esc(verdict)}</h2><p class="hint">${esc(dr?.title)}</p><div class="reveal big"><div><small>Ton pari</small><b>${value == null ? "–" : fmt(value)}</b></div><div><small>${esc(name)}</small><b>${fmt(real)}</b></div><div><small>Points</small><b>${pts == null ? "–" : "+" + pts}</b></div></div>${fresh.length ? `<div class="newbadges">${fresh.map(b => `<p>★ <b>Nouveau badge : ${esc(b.name)}</b><br><small>${esc(b.desc)}</small></p>`).join("")}</div>` : ""}<button type="button" class="btn" data-rvclose style="width:100%">Continuer</button></div>`;
+  d.innerHTML = `<div class="rv ${pts === 10 ? "perfect" : ""}"><div class="flip"><div class="face back" aria-hidden="true">${window.DNCards ? window.DNCards.back() : "?"}</div><div class="face front">${poster(dr, "w342")}</div></div><h2 id="rvT">${esc(verdict)}</h2><p class="hint">${esc(dr?.title)}</p><div class="reveal big"><div><small>Ton pari</small><b>${value == null ? "–" : fmt(value)}</b></div><div><small>${esc(name)}</small><b>${fmt(real)}</b></div><div><small>Points</small><b>${pts == null ? "–" : "+" + pts}</b></div></div>${fresh.length ? `<div class="newbadges">${fresh.map(b => `<p>${badgeTile(b.k)}<b>Nouveau badge : ${esc(b.name)}</b><br><small>${esc(b.desc)}</small></p>`).join("")}</div>` : ""}<button type="button" class="btn" data-rvclose style="width:100%">Continuer</button></div>`;
   d.showModal();
 }
 
@@ -582,7 +589,7 @@ function renderStats() {
 }
 function statsNumbers() {
   const live = liveNotes(), vus = live.filter(n => n.status === "vu"), noted = live.filter(n => avgOf(n) != null);
-  if (!live.length) return `<div class="empty"><h3>Pas encore de chiffres</h3><p>Ajoute et note quelques dramas : tes stats apparaîtront ici.</p><button class="btn gold" data-add>+ Ajouter un drama</button></div>`;
+  if (!live.length) return `<div class="empty">${emptyArt("target")}<h3>Pas encore de chiffres</h3><p>Ajoute et note quelques dramas : tes stats apparaîtront ici.</p><button class="btn gold" data-add>+ Ajouter un drama</button></div>`;
   const eps = live.reduce((t, n) => t + epsSeen(n), 0), avg = noted.length ? C.mean(noted.map(avgOf)) : null;
   const hearts = noted.filter(n => C.badgeKind(n.global, C.critAvg(n.crit)) === "heart").length;
   let h = `<div class="kpis"><div><b>${vus.length}</b><small>drama${vus.length > 1 ? "s" : ""} vu${vus.length > 1 ? "s" : ""}</small></div><div><b>${eps}</b><small>épisodes</small></div><div><b>${fmt(avg)}</b><small>note moyenne</small></div><div><b>${live.filter(n => n.status === "en_cours").length}</b><small>en cours</small></div></div>`;
@@ -612,7 +619,7 @@ function tierView() {
   const pool = liveNotes().filter(n => n.status === "vu" || avgOf(n) != null);
   const dr = id => dramaOf(Number(id)) || S.index.find(x => x.tmdb_id === Number(id))?.drama;
   let h = herT ? `<div class="seg small" role="group" aria-label="Quelle tier list"><button type="button" data-tierwho="moi" aria-pressed="${who === "moi"}">La mienne</button><button type="button" data-tierwho="elle" aria-pressed="${who === "elle"}">La tier list de ${esc(dispName(p))}</button></div>` : "";
-  if (edit && !pool.length) return h + `<div class="empty"><h3>Rien à ranger</h3><p>Les dramas que tu as vus ou notés apparaîtront ici.</p></div>`;
+  if (edit && !pool.length) return h + `<div class="empty">${emptyArt("box")}<h3>Rien à ranger</h3><p>Les dramas que tu as vus ou notés apparaîtront ici.</p></div>`;
   const tile = id => { const d = dr(id), other = who === "moi" ? herT?.[id] : mine[id]; return `<button type="button" class="tp ${tierSel === String(id) ? "sel" : ""}" ${edit ? `data-tp="${id}"` : `data-open="${id}"`} aria-label="${esc(d?.title)}${T[id] ? ", rang " + T[id] : ""}">${poster(d)}<small>${esc(d?.title)}</small>${other && other !== T[id] ? `<i title="${who === "moi" ? "Son rang" : "Ton rang"}">${other}</i>` : ""}</button>`; };
   h += `<div class="tiers">${TIERS.map(([t, c]) => `<div class="trow"><span class="tl" style="background:${c}">${t}</span><div class="tz" ${edit && tierSel ? `data-tset="${t}" role="button" tabindex="0" aria-label="Mettre dans ${t}"` : ""}>${Object.keys(T).filter(id => T[id] === t).map(tile).join("") || `<span class="hint">${edit && tierSel ? "Touche ici pour ranger" : ""}</span>`}</div></div>`).join("")}</div>`;
   if (edit) {
@@ -636,7 +643,7 @@ function journalView() {
     for (const r of n.extra?.rewatches || []) ev.push({ at: r, n, w: "Revu" });
     if (n.status === "abandon" && n.extra?.abandon_at) ev.push({ at: n.extra.abandon_at, n, w: "Abandonné" });
   }
-  if (!ev.length) return `<div class="empty"><h3>Ton journal est vide</h3><p>Chaque drama fini, revu ou abandonné s'y inscrit avec sa date. Tu peux corriger la date « Vu le » dans la fiche.</p></div>`;
+  if (!ev.length) return `<div class="empty">${emptyArt("book")}<h3>Ton journal est vide</h3><p>Chaque drama fini, revu ou abandonné s'y inscrit avec sa date. Tu peux corriger la date « Vu le » dans la fiche.</p></div>`;
   ev.sort((a, b) => String(b.at).localeCompare(String(a.at)));
   let h = "", cur = "";
   for (const e of ev) {
@@ -659,9 +666,30 @@ function bilanView() {
   if (!years.includes(bilanY)) bilanY = years[0] || new Date().getFullYear();
   const B = bilanData(bilanY);
   let h = years.length > 1 ? `<div class="seg small" role="group" aria-label="Année">${years.slice(0, 5).map(y => `<button type="button" data-by="${y}" aria-pressed="${y === bilanY}">${y}</button>`).join("")}</div>` : "";
-  if (!B.fin.length && !B.rew.length) return h + `<div class="empty"><h3>Pas encore de bilan pour ${bilanY}</h3><p>Il se remplit avec les dramas que tu marques « Vu » dans l'année.</p></div>`;
+  if (!B.fin.length && !B.rew.length) return h + `<div class="empty">${emptyArt("sunmoon")}<h3>Pas encore de bilan pour ${bilanY}</h3><p>Il se remplit avec les dramas que tu marques « Vu » dans l'année.</p></div>`;
   h += `<div class="bilan"><p class="hint">Ton année ${B.y} en dramas</p><div class="kpis"><div><b>${B.fin.length}</b><small>fini${B.fin.length > 1 ? "s" : ""}</small></div><div><b>${B.eps}</b><small>épisodes</small></div><div><b>${fmt(B.avg)}</b><small>moyenne</small></div>${B.rew.length ? `<div><b>${B.rew.length}</b><small>revu${B.rew.length > 1 ? "s" : ""}</small></div>` : ""}</div>${B.top.length ? `<h3>Ton podium</h3><ol class="toplist">${B.top.map(n => `<li>${esc(n.drama?.title)} <b>${fmt(avgOf(n))}</b></li>`).join("")}</ol>` : ""}${B.genre ? `<p>Genre préféré : <b>${esc(B.genre)}</b></p>` : ""}</div><div class="row"><button type="button" class="btn gold" data-bilanimg>Créer l'image à partager</button></div>`;
   return h;
+}
+// Une carte illustrée dessinée dans l'image du bilan (dégradé, liseré, symbole, 드라마, titre).
+function loadImg(src) { return new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; }); }
+async function drawCard(x, d, X, Y, W, H, first) {
+  const L = window.DNCards?.look(d) || { m: "star", c: ["#d4224c", "#8f1636"] }, rr = (p = 0) => { x.beginPath(); x.roundRect ? x.roundRect(X - p, Y - p, W + 2 * p, H + 2 * p, 22 + p) : x.rect(X - p, Y - p, W + 2 * p, H + 2 * p); };
+  x.save(); x.shadowColor = "rgba(40,5,15,.45)"; x.shadowBlur = 40; x.shadowOffsetY = 16;
+  if (first) { x.fillStyle = "#f2c45a"; rr(7); x.fill(); }
+  const g = x.createLinearGradient(X, Y, X + W * .6, Y + H); g.addColorStop(0, L.c[0]); g.addColorStop(1, L.c[1]); x.fillStyle = g; rr(); x.fill(); x.restore();
+  x.save(); rr(); x.clip();
+  const sh = x.createLinearGradient(0, Y + H * .55, 0, Y + H); sh.addColorStop(0, "rgba(0,0,0,0)"); sh.addColorStop(1, "rgba(0,0,0,.45)"); x.fillStyle = sh; x.fillRect(X, Y, W, H);
+  const gl = x.createRadialGradient(X + W / 2, Y + H * .36, 0, X + W / 2, Y + H * .36, W * .5); gl.addColorStop(0, "rgba(255,255,255,.2)"); gl.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = gl; x.fillRect(X, Y, W, H); x.restore();
+  x.strokeStyle = "rgba(255,255,255,.4)"; x.lineWidth = 3; rr(-6); x.stroke();
+  const img = window.DNCards && await loadImg("data:image/svg+xml;charset=utf-8," + encodeURIComponent(window.DNCards.motifSvg(L.m)));
+  if (img) { const s = W * .56; x.drawImage(img, X + (W - s) / 2, Y + H * .16, s, s); }
+  x.fillStyle = "rgba(255,255,255,.65)"; x.font = '400 18px "Black Han Sans", sans-serif'; x.fillText("드라마", X + 20, Y + 34);
+  // titre en majuscules, sur 3 lignes au plus, en bas de la carte
+  x.fillStyle = "#fff"; x.font = '400 30px "Black Han Sans", "Archivo Black", sans-serif';
+  const words = String(d?.title || "").toUpperCase().split(/\s+/), lines = [];
+  for (const w of words) { const l = lines.length ? lines[lines.length - 1] + " " + w : w; if (lines.length && x.measureText(l).width <= W - 40) lines[lines.length - 1] = l; else lines.push(w); }
+  if (lines.length > 3) { lines.length = 3; lines[2] += "…"; }
+  lines.forEach((l, i) => x.fillText(l, X + 20, Y + H - 22 - (lines.length - 1 - i) * 32, W - 40));
 }
 async function bilanImage() {
   const B = bilanData(bilanY), cv = document.createElement("canvas"); cv.width = 1080; cv.height = 1350;
@@ -674,9 +702,14 @@ async function bilanImage() {
   text("DRAMA NOTES", 34, 160, "#f2c45a", 800); title(`Mon année ${B.y}`, 96, 270);
   const k = [[B.fin.length, "dramas finis"], [B.eps, "épisodes"], [fmt(B.avg), "de moyenne"]];
   k.forEach(([v, l], i) => { const X = 90 + i * 310; x.fillStyle = "#f2c45a"; x.font = '110px "Black Han Sans", sans-serif'; x.fillText(String(v), X, 470); x.fillStyle = "#ffe3ea"; x.font = '700 34px "Gothic A1", sans-serif'; x.fillText(l, X, 520); });
-  if (B.top.length) { text("Mon podium", 44, 650, "#fff", 800); B.top.forEach((n, i) => { const t = String(n.drama?.title || ""); text(`${i + 1}. ${t.length > 30 ? t.slice(0, 29) + "…" : t}`, 46, 740 + i * 80, "#fff", 700); x.textAlign = "right"; x.fillStyle = "#f2c45a"; x.font = '56px "Black Han Sans", sans-serif'; x.fillText(fmt(avgOf(n)), 990, 742 + i * 80); x.textAlign = "left"; }); }
-  if (B.genre) text(`Genre préféré : ${B.genre}`, 40, 1050, "#ffe3ea", 700);
-  text("Note tes dramas sur drama-note.vercel.app", 32, 1220, "#ffd6de", 700);
+  if (B.top.length) {
+    text("Mon podium", 44, 690, "#fff", 800);
+    const W = 260, H = 365, gap = 45, x0 = (1080 - (B.top.length * W + (B.top.length - 1) * gap)) / 2;
+    for (const [i, n] of B.top.entries()) await drawCard(x, n.drama, x0 + i * (W + gap), 730, W, H, i === 0);
+    B.top.forEach((n, i) => { const cx = x0 + i * (W + gap) + W / 2; x.textAlign = "center"; x.fillStyle = "#f2c45a"; x.font = '64px "Black Han Sans", sans-serif'; x.fillText(fmt(avgOf(n)), cx, 1165); x.fillStyle = "#ffe3ea"; x.font = '700 28px "Gothic A1", sans-serif'; x.fillText(`${i + 1}${i ? "e" : "re"} place`, cx, 1205); x.textAlign = "left"; });
+  }
+  if (B.genre) text(`Genre préféré : ${B.genre}`, 40, B.top.length ? 590 : 1050, "#ffe3ea", 700);
+  text("Note tes dramas sur drama-note.vercel.app", 30, 1262, "#ffd6de", 700);
   const blob = await new Promise(r => cv.toBlob(r, "image/png")), file = new File([blob], `drama-notes-${B.y}.png`, { type: "image/png" });
   if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: `Mon année ${B.y} en dramas` }); return; } catch (e) { if (e.name === "AbortError") return; } }
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);

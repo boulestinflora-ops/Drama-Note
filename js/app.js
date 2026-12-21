@@ -683,9 +683,9 @@ async function drawCard(x, d, X, Y, W, H, first) {
   x.strokeStyle = "rgba(255,255,255,.4)"; x.lineWidth = 3; rr(-6); x.stroke();
   const img = window.DNCards && await loadImg("data:image/svg+xml;charset=utf-8," + encodeURIComponent(window.DNCards.motifSvg(L.m)));
   if (img) { const s = W * .56; x.drawImage(img, X + (W - s) / 2, Y + H * .16, s, s); }
-  x.fillStyle = "rgba(255,255,255,.65)"; x.font = '400 18px "Black Han Sans", sans-serif'; x.fillText("드라마", X + 20, Y + 34);
+  x.fillStyle = "rgba(255,255,255,.65)"; x.font = '400 18px "Bungee", "Black Han Sans", sans-serif'; x.fillText("드라마", X + 20, Y + 34);
   // titre en majuscules, sur 3 lignes au plus, en bas de la carte
-  x.fillStyle = "#fff"; x.font = '400 30px "Black Han Sans", "Archivo Black", sans-serif';
+  x.fillStyle = "#fff"; x.font = '400 30px "Bungee", "Black Han Sans", "Archivo Black", sans-serif';
   const words = String(d?.title || "").toUpperCase().split(/\s+/), lines = [];
   for (const w of words) { const l = lines.length ? lines[lines.length - 1] + " " + w : w; if (lines.length && x.measureText(l).width <= W - 40) lines[lines.length - 1] = l; else lines.push(w); }
   if (lines.length > 3) { lines.length = 3; lines[2] += "…"; }
@@ -694,19 +694,19 @@ async function drawCard(x, d, X, Y, W, H, first) {
 async function bilanImage() {
   const B = bilanData(bilanY), cv = document.createElement("canvas"); cv.width = 1080; cv.height = 1350;
   const x = cv.getContext("2d"), g = x.createLinearGradient(0, 0, 1080, 1350); g.addColorStop(0, "#d4224c"); g.addColorStop(1, "#8f1636");
-  try { await document.fonts.load('64px "Black Han Sans"'); await document.fonts.load('700 40px "Outfit"'); } catch {}
-  const title = (t, s, y, c = "#fff") => { x.fillStyle = c; x.font = `${s}px "Black Han Sans", "Archivo Black", sans-serif`; x.fillText(t, 90, y); };
+  try { await document.fonts.load('64px "Bungee", "Black Han Sans"'); await document.fonts.load('700 40px "Outfit"'); } catch {}
+  const title = (t, s, y, c = "#fff") => { x.fillStyle = c; x.font = `${s}px "Bungee", "Black Han Sans", "Archivo Black", sans-serif`; x.fillText(t, 90, y); };
   const text = (t, s, y, c = "#ffe3ea", w = 700) => { x.fillStyle = c; x.font = `${w} ${s}px "Outfit", sans-serif`; x.fillText(t, 90, y); };
   x.fillStyle = g; x.fillRect(0, 0, 1080, 1350);
   if (x.roundRect) { x.fillStyle = "#fff"; x.beginPath(); x.roundRect(60, 60, 960, 1230, 48); x.globalAlpha = .08; x.fill(); x.globalAlpha = 1; }
   text("DRAMA NOTES", 34, 160, "#f2c45a", 800); title(`Mon année ${B.y}`, 96, 270);
   const k = [[B.fin.length, "dramas finis"], [B.eps, "épisodes"], [fmt(B.avg), "de moyenne"]];
-  k.forEach(([v, l], i) => { const X = 90 + i * 310; x.fillStyle = "#f2c45a"; x.font = '110px "Black Han Sans", sans-serif'; x.fillText(String(v), X, 470); x.fillStyle = "#ffe3ea"; x.font = '700 34px "Outfit", sans-serif'; x.fillText(l, X, 520); });
+  k.forEach(([v, l], i) => { const X = 90 + i * 310; x.fillStyle = "#f2c45a"; x.font = '110px "Bungee", "Black Han Sans", sans-serif'; x.fillText(String(v), X, 470); x.fillStyle = "#ffe3ea"; x.font = '700 34px "Outfit", sans-serif'; x.fillText(l, X, 520); });
   if (B.top.length) {
     text("Mon podium", 44, 690, "#fff", 800);
     const W = 260, H = 365, gap = 45, x0 = (1080 - (B.top.length * W + (B.top.length - 1) * gap)) / 2;
     for (const [i, n] of B.top.entries()) await drawCard(x, n.drama, x0 + i * (W + gap), 730, W, H, i === 0);
-    B.top.forEach((n, i) => { const cx = x0 + i * (W + gap) + W / 2; x.textAlign = "center"; x.fillStyle = "#f2c45a"; x.font = '64px "Black Han Sans", sans-serif'; x.fillText(fmt(avgOf(n)), cx, 1165); x.fillStyle = "#ffe3ea"; x.font = '700 28px "Outfit", sans-serif'; x.fillText(`${i + 1}${i ? "e" : "re"} place`, cx, 1205); x.textAlign = "left"; });
+    B.top.forEach((n, i) => { const cx = x0 + i * (W + gap) + W / 2; x.textAlign = "center"; x.fillStyle = "#f2c45a"; x.font = '64px "Bungee", "Black Han Sans", sans-serif'; x.fillText(fmt(avgOf(n)), cx, 1165); x.fillStyle = "#ffe3ea"; x.font = '700 28px "Outfit", sans-serif'; x.fillText(`${i + 1}${i ? "e" : "re"} place`, cx, 1205); x.textAlign = "left"; });
   }
   if (B.genre) text(`Genre préféré : ${B.genre}`, 40, B.top.length ? 590 : 1050, "#ffe3ea", 700);
   text("Note tes dramas sur drama-note.vercel.app", 30, 1262, "#ffd6de", 700);

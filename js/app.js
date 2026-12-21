@@ -18,6 +18,7 @@ const ALL = C.KEYS;
 const STAT = [["en_cours", "En cours"], ["vu", "Vu"], ["a_voir", "À voir"], ["pause", "En pause"], ["abandon", "Abandonné"]];
 const statLabel = s => STAT.find(x => x[0] === s)?.[1] || "À voir";
 const avgOf = r => (r ? C.critAvg(r.crit, r.global) : null);
+const critAvgOnly = r => (r ? C.critAvg(r.crit) : null);   // moyenne des critères seuls (aide à la notation)
 const activeCrit = () => [...BASE, ...[...EXTRA, ...customCrit()].filter(x => (S.meta?.extras || []).includes(x[0]))];
 const critLabel = k => [...BASE, ...EXTRA, ...customCrit()].find(x => x[0] === k)?.[1] || k;
 
@@ -191,6 +192,7 @@ function sortNotes(g) {
     note: (a, b) => (avgOf(b) ?? -1) - (avgOf(a) ?? -1), annee: (a, b) => (b.drama?.year || 0) - (a.drama?.year || 0) }[listSort] || (() => 0);
   return g.sort(by);
 }
+let epAsk = null;
 let listSt = store.get("dn-liststatus") || "", listView = store.get("dn-listview") || "liste", searchOpen = false;
 // Épisodes déjà diffusés (TMDB), gardés dans ce navigateur 12 h : sert au badge « nouvel épisode ».
 const airedCache = () => { try { return JSON.parse(localStorage.getItem("dn-aired") || "{}"); } catch { return {}; } };
@@ -250,7 +252,7 @@ function renderList() {
   else if (listSt === "en_cours") {
     html += `<div class="eclist">${g.map(n => {
       const tot = n.drama?.episodes, ep = n.ep || 0, ne = newEps(n), na = nextAir(n), rw = n.extra?.rewatching;
-      return `<div class="ec" data-open="${n.tmdb_id}" role="button" tabindex="0" data-qa="${n.tmdb_id}">${poster(n.drama)}<div class="ecb"><div class="ect"><b>${esc(n.drama?.title)}</b>${ne ? `<em class="new">${ne === 1 ? "Nouvel épisode" : `${ne} épisodes à voir`}</em>` : ""}</div><small>${[rw ? "Revisionnage" : "", ...(n.drama?.platforms || []).slice(0, 1).map(esc), na ? `prochain épisode ${na}` : ""].filter(Boolean).join(" · ")}</small><div class="prog2"><i style="width:${tot ? Math.min(100, ep / tot * 100) : 0}%"></i></div><div class="ecf"><span>Épisode <b>${ep}</b>${tot ? ` sur ${tot}` : ""}</span><button type="button" class="plus1b" data-ep1="${n.tmdb_id}" aria-label="Épisode suivant de ${esc(n.drama?.title)}">+1 épisode</button></div></div></div>`;
+      return `<div class="ec" data-open="${n.tmdb_id}" role="button" tabindex="0" data-qa="${n.tmdb_id}">${poster(n.drama)}<div class="ecb"><div class="ect"><b>${esc(n.drama?.title)}</b>${ne ? `<em class="new">${ne === 1 ? "Nouvel épisode" : `${ne} épisodes à voir`}</em>` : ""}</div><small>${[rw ? "Revisionnage" : "", ...(n.drama?.platforms || []).slice(0, 1).map(esc), na ? `prochain épisode ${na}` : ""].filter(Boolean).join(" · ")}</small><div class="prog2"><i style="width:${tot ? Math.min(100, ep / tot * 100) : 0}%"></i></div><div class="ecf"><span>Épisode <b>${ep}</b>${tot ? ` sur ${tot}` : ""}</span><button type="button" class="plus1b" data-ep1="${n.tmdb_id}" aria-label="Épisode suivant de ${esc(n.drama?.title)}">+1 épisode</button></div></div>${epAsk?.id === n.tmdb_id ? `<div class="epask"><span>Épisode ${epAsk.ep} ?</span>${EPS.map(([e, l]) => `<button type="button" data-epq="${e}" aria-label="${l}" title="${l}">${e}</button>`).join("")}<button type="button" class="x2" data-epq="" aria-label="Plus tard">✕</button></div>` : ""}</div>`;
     }).join("")}</div>`;
     refreshAired(g);
   } else if (listView === "grille") {
@@ -326,6 +328,8 @@ async function trashNote(id) {
   document.addEventListener("contextmenu", e => { const t = e.target.closest("#v-liste [data-qa]"); if (t) { e.preventDefault(); quickMenu(t.dataset.qa); } });
 }
 document.addEventListener("click", e => {
+  const q = e.target.closest("#v-liste [data-epq]");
+  if (q) { e.stopPropagation(); const a = epAsk; epAsk = null; if (a && q.dataset.epq) { const n = S.notes.get(a.id); if (n) { const eps = { ...(n.extra?.eps || {}) }; eps[a.ep] = { ...(eps[a.ep] || {}), e: q.dataset.epq }; saveNote({ ...n, extra: { ...n.extra, eps } }).then(() => { renderList(); toast(`Épisode ${a.ep} : ${q.dataset.epq} noté.`); }).catch(() => toast("Pas enregistré, réessaie.")); } } renderList(); return; }
   const b = e.target.closest("#v-liste [data-lst],#v-liste [data-lview],#v-liste [data-lsearch],#v-liste [data-lfilter],#v-liste [data-lsort],#v-liste [data-lreset],#v-liste [data-qahint]"); if (!b) return; const x = b.dataset;
   if (x.lst) { listSt = x.lst; store.set("dn-liststatus", listSt); }
   if (x.lview) { listView = x.lview; store.set("dn-listview", listView); }
@@ -347,6 +351,21 @@ async function saveNote(row) {
 }
 const clean = n => ({ tmdb_id: n.tmdb_id, drama: n.drama || {}, crit: n.crit || {}, global: n.global ?? null, status: n.status || "a_voir", ep: n.ep ?? null, seen_at: n.seen_at || null, ...(v2() ? { extra: n.extra || {} } : {}) });
 const EMO = [["😍", "Coup de cœur"], ["😂", "Drôle"], ["😢", "Émouvant"], ["😱", "Choc"], ["😴", "Ennuyeux"], ["😡", "Agaçant"]];
+// Ressenti d'un épisode : une échelle de 5 smileys (les anciens émojis restent lus).
+const EPS = [["🤩", "Génial"], ["😊", "Bien"], ["😐", "Moyen"], ["😕", "Bof"], ["😴", "Ennuyeux"]];
+const EPV = { "🤩": 10, "😊": 8, "😐": 6, "😕": 4, "😴": 2, "😍": 9.5, "😂": 8, "😢": 8, "😱": 8, "😡": 4 };
+const NOTES = [5, 6, 7, 7.5, 8, 8.5, 9, 9.5, 10], LOW = [0, 1, 2, 3, 4, 4.5];
+// Récap des ressentis : épisodes notés, compte par smiley, note suggérée (moyenne arrondie au demi-point, à partir de 3 épisodes).
+function epRecap(x) {
+  const list = Object.entries(x?.eps || {}).map(([n, v]) => [Number(n), v.e]).filter(([, e]) => e).sort((a, b) => a[0] - b[0]);
+  const counts = {}; for (const [, e] of list) counts[e] = (counts[e] || 0) + 1;
+  const vals = list.map(([, e]) => EPV[e]).filter(num);
+  return { list, counts, suggest: vals.length >= 3 ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length * 2) / 2 : null };
+}
+function recapHtml(x, withSuggest) {
+  const r = epRecap(x); if (!r.list.length) return "";
+  return `<div class="recap"><p class="q">Tes ressentis épisode par épisode</p><div class="eptrail2">${r.list.map(([n, e]) => `<span title="Épisode ${n}"><small>${n}</small>${e}</span>`).join("")}</div><p class="rcount">${EPS.filter(([e]) => r.counts[e]).map(([e, l]) => `${e} ${r.counts[e]}`).join(" · ")}</p>${withSuggest && r.suggest != null ? `<p class="rsug">D'après tes ressentis : <b>${fmt(r.suggest)}</b>${num(F?.global) && F.global === r.suggest ? "" : ` <button type="button" class="btn small gold" data-gnote="${r.suggest}">Prendre cette note</button>`}</p>` : ""}</div>`;
+}
 // Fin d'un visionnage : premier visionnage (date « vu le ») ou revisionnage (ajouté à la liste des revisionnages).
 function finishRow(n) {
   const now = new Date().toISOString(), x = { ...(n.extra || {}) };
@@ -359,14 +378,14 @@ async function nextEp(id) {
   if (done) return finishSheet(n, tot);
   const row = { ...n, ep: tot ? Math.min(ep, tot) : ep };
   try { await act(() => saveNote(row)); } catch { render(); return; } render();
-  if (v2()) toast(`Épisode ${row.ep} vu. Ton ressenti ?`, () => openFiche(id), "Le dire");
+  if (v2()) { epAsk = { id, ep: row.ep }; renderList(); }
 }
 
 // Dernier épisode : ranger dans « Vus » et donner sa note, en un geste.
 function finishSheet(n, tot) {
   let d = $("finDlg"); if (!d) { d = document.createElement("dialog"); d.id = "finDlg"; d.className = "sheetdlg"; d.setAttribute("aria-labelledby", "finT"); document.body.appendChild(d); }
-  let note = n.global ?? null;
-  const paint = () => { d.innerHTML = `<div class="grab" aria-hidden="true"></div><div class="fincard">${poster(n.drama)}</div><h2 id="finT">Dernier épisode !</h2><p>Tu as fini <b>${esc(n.drama?.title)}</b>. On le range dans tes « Vus » ?</p><h3 class="fh c">Ta note d'ensemble</h3><div class="fnotes" role="group" aria-label="Ta note d'ensemble">${[5, 6, 7, 7.5, 8, 8.5, 9, 9.5, 10].map(v => `<button type="button" data-fn="${v}" aria-pressed="${note === v}">${fmt(v)}</button>`).join("")}</div><p class="hint c">Tu pourras affiner critère par critère dans sa fiche.</p><div class="row center"><button type="button" class="btn gold" data-fin>Ranger dans Vus</button><button type="button" class="btn ghost" data-finlater>Plus tard</button></div>`; };
+  const rc = epRecap(n.extra); let note = n.global ?? rc.suggest ?? null;
+  const paint = () => { d.innerHTML = `<div class="grab" aria-hidden="true"></div><div class="fincard">${poster(n.drama)}</div><h2 id="finT">Dernier épisode !</h2><p>Tu as fini <b>${esc(n.drama?.title)}</b>. On le range dans tes «&nbsp;Vus&nbsp;»&nbsp;?</p>${rc.list.length ? `<div class="recap"><p class="q">Tes ressentis</p><div class="eptrail2">${rc.list.map(([k, e]) => `<span><small>${k}</small>${e}</span>`).join("")}</div>${rc.suggest != null ? `<p class="rsug">D'après tes ressentis, on te propose <b>${fmt(rc.suggest)}</b>. Change-la si besoin.</p>` : ""}</div>` : ""}<h3 class="fh c">Ta note d'ensemble</h3><div class="fnotes" role="group" aria-label="Ta note d'ensemble">${[...new Set([5, 6, 7, 7.5, 8, 8.5, 9, 9.5, 10, ...(num(note) ? [note] : [])])].sort((a, b) => a - b).map(v => `<button type="button" data-fn="${v}" aria-pressed="${note === v}">${fmt(v)}</button>`).join("")}</div><p class="hint c">Tu pourras affiner critère par critère dans sa fiche.</p><div class="row center"><button type="button" class="btn gold" data-fin>Ranger dans Vus</button><button type="button" class="btn ghost" data-finlater>Plus tard</button></div>`; };
   paint();
   d.onclick = async e => {
     if (e.target === d) { d.close(); return; }
@@ -428,34 +447,39 @@ async function refreshDrama(n) {
 }
 const dateIn = iso => (iso ? new Date(iso).toISOString().slice(0, 10) : "");
 function paintFiche(msg) {
-  const d = F.drama || {}, has = !F.isNew, a = avgOf(F), pub = myPub().get(F.tmdb_id), x = F.extra || {};
+  const d = F.drama || {}, has = !F.isNew, pub = myPub().get(F.tmdb_id), x = F.extra || {}, tot = d.episodes;
   const same = pub && JSON.stringify(pub.crit || {}) === JSON.stringify(F.crit || {}) && (pub.global ?? null) === (F.global ?? null);
-  const tot = d.episodes;
-  let h = `<div class="fhead">${poster(d, "w342")}<div><h2 id="fT">${esc(d.title)}</h2><div class="hint">${[d.original !== d.title ? esc(d.original) : "", d.year, tot ? tot + " épisodes" : ""].filter(Boolean).join(" · ")}</div><div class="tags">${(d.platforms || []).map(p => `<span class="tag pl">${esc(p)}</span>`).join("")}${(d.genres || []).slice(0, 3).map(g => `<span class="tag">${esc(g)}</span>`).join("")}</div></div><button type="button" class="x" data-close aria-label="Fermer">✕</button></div>`;
+  let h = `<div class="grab" aria-hidden="true"></div><div class="fh2">${poster(d, "w342")}<div><h2 id="fT">${esc(d.title)}</h2><small>${[d.year, tot ? tot + " épisodes" : "", (d.platforms || [])[0] ? esc(d.platforms[0]) : ""].filter(Boolean).join(" · ")}${d.original && d.original !== d.title ? `<br>${esc(d.original)}` : ""}</small></div>${has ? `<button type="button" class="more" data-fmore aria-label="Plus d'actions" aria-expanded="${!!F.menu}">⋯</button>` : ""}<button type="button" class="more x3" data-close aria-label="Fermer">✕</button></div>`;
   if (!has) {
-    h += `<p>Pas encore dans ta liste. Tu en es où ?</p><div class="chips">${STAT.filter(x => x[0] !== "abandon").map(([k, l]) => `<button type="button" class="chip" data-addst="${k}">${l}</button>`).join("")}</div>`;
+    h += `<p>Pas encore dans tes dramas. Tu en es où ?</p><div class="chips">${STAT.filter(x => x[0] !== "abandon").map(([k, l]) => `<button type="button" class="chip" data-addst="${k}">${l}</button>`).join("")}</div>`;
     $("fiche").innerHTML = h; return;
   }
   if (F.guide != null) { $("fiche").innerHTML = h + guidePanel(); return; }
-  h += `<div class="chips" role="group" aria-label="Statut">${STAT.map(([k, l]) => `<button type="button" class="chip" data-st="${k}" aria-pressed="${(F.status || "a_voir") === k}">${l}</button>`).join("")}</div>`;
-  if (F.status === "en_cours" || F.status === "pause") {
-    h += `<div class="eps"><button type="button" data-epm aria-label="Épisode précédent">−</button><b>${x.rewatching ? "Revisionnage · " : ""}Épisode ${F.ep || 0}${tot ? " sur " + tot : ""}</b><button type="button" data-epp aria-label="Épisode suivant">+</button></div>`;
-    if (v2() && F.ep > 0) {
-      const cur = x.eps?.[F.ep] || {};
-      h += `<div class="epfeel"><p class="hint">Ressenti de l'épisode ${F.ep} <small>(facultatif)</small></p><div class="emo" role="group" aria-label="Ressenti de l'épisode ${F.ep}">${EMO.map(([e, l]) => `<button type="button" data-emo="${e}" aria-pressed="${cur.e === e}" aria-label="${l}" title="${l}">${e}</button>`).join("")}</div>${critRow("epnote", `Note de l'épisode ${F.ep}`, cur.n)}</div>`;
-    }
+  const st = F.status || "a_voir";
+  // le menu ⋯ se place dans l'en-tête de la fiche (juste sous le bouton)
+  if (F.menu) h = h.slice(0, h.lastIndexOf("</div>")) + `<div class="menu2" role="menu">${st === "vu" && v2() ? `<button type="button" role="menuitem" data-rewatch>▶ Je le revois</button>` : ""}${st === "pause" || st === "abandon" ? `<button type="button" role="menuitem" data-st="en_cours">▶ Reprendre</button>` : ""}${st !== "pause" ? `<button type="button" role="menuitem" data-st="pause">⏸ Mettre en pause</button>` : ""}${st !== "abandon" ? `<button type="button" role="menuitem" data-st="abandon">✕ Abandonné</button>` : ""}<button type="button" role="menuitem" data-rematch>⇄ Pas le bon drama ?</button><button type="button" role="menuitem" class="rd" data-del>🗑 ${v2() ? "Mettre à la corbeille" : "Retirer de mes dramas"}</button></div>` + "</div>";
+  const other = st === "pause" ? "En pause" : st === "abandon" ? "Abandonné" : "";
+  h += `<div class="segs" role="group" aria-label="Statut">${[["en_cours", "En cours"], ["vu", "Vu"], ["a_voir", "À voir"]].map(([k, l]) => `<button type="button" data-st="${k}" aria-pressed="${st === k}">${l}</button>`).join("")}<button type="button" data-fmore aria-pressed="${!!other}" aria-label="Autres statuts">${other || "⋯"}</button></div>`;
+  if (st === "vu") h += `<div class="line"><label for="fSeen">Vu le</label><input type="date" id="fSeen" value="${dateIn(F.seen_at)}" max="${dateIn(new Date().toISOString())}"></div>${(x.rewatches || []).length ? `<p class="hint">Revu ${x.rewatches.length} fois : ${x.rewatches.map(r => new Date(r).toLocaleDateString("fr-FR", { month: "short", year: "numeric" })).join(", ")}</p>` : ""}`;
+  if (st === "abandon" && x.abandon_at) h += `<p class="hint">Abandonné le ${new Date(x.abandon_at).toLocaleDateString("fr-FR")}${F.ep ? `, à l'épisode ${F.ep}` : ""}.</p>`;
+  if (st === "en_cours" || st === "pause") {
+    const na = nextAir(F), cur = x.eps?.[F.ep] || {};
+    h += `<div class="epc"><p class="q">${x.rewatching ? "Revisionnage · " : ""}Où j'en suis</p><div class="epr"><button type="button" class="mb" data-epm aria-label="Épisode précédent">−</button><div><b>Épisode ${F.ep || 0}</b><small>${[tot ? `sur ${tot}` : "", na ? `prochain épisode ${na}` : ""].filter(Boolean).join(" · ")}</small></div><button type="button" class="mb plus" data-epp aria-label="Épisode suivant">+</button></div>${tot ? `<div class="prog2"><i style="width:${Math.min(100, (F.ep || 0) / tot * 100)}%"></i></div>` : ""}
+      ${v2() && F.ep > 0 ? `<p class="q c">Comment était l'épisode ${F.ep} ?</p><div class="smileys" role="group" aria-label="Ressenti de l'épisode ${F.ep}">${EPS.map(([e, l]) => `<button type="button" data-emo="${e}" aria-pressed="${cur.e === e}" aria-label="${l}"><span>${e}</span><small>${l}</small></button>`).join("")}</div>` : ""}</div>`;
   }
-  if (v2() && x.eps && Object.keys(x.eps).length) h += `<div class="eptrail" aria-label="Tes épisodes">${Object.entries(x.eps).sort((p, q) => p[0] - q[0]).map(([n, v]) => `<span title="Épisode ${n}${num(v.n) ? " : " + fmt(v.n) : ""}"><small>${n}</small>${v.e || (num(v.n) ? fmt(v.n) : "·")}</span>`).join("")}</div>`;
-  if (F.status === "vu") h += `<div class="row dates"><label for="fSeen">Vu le</label><input type="date" id="fSeen" value="${dateIn(F.seen_at)}" max="${dateIn(new Date().toISOString())}">${v2() ? `<button type="button" class="btn small ghost" data-rewatch>Je le revois</button>` : ""}</div>${(x.rewatches || []).length ? `<p class="hint">Revu ${x.rewatches.length} fois : ${x.rewatches.map(r => new Date(r).toLocaleDateString("fr-FR", { month: "short", year: "numeric" })).join(", ")}</p>` : ""}`;
-  if (F.status === "abandon" && x.abandon_at) h += `<p class="hint">Abandonné le ${new Date(x.abandon_at).toLocaleDateString("fr-FR")}${F.ep ? `, à l'épisode ${F.ep}` : ""}.</p>`;
-  if (F.status !== "a_voir") {
-    const nCrit = Object.keys(F.crit || {}).length;
-    h += `<div class="avg"><span>Ta moyenne</span><b id="fAvg">${fmt(a)}</b></div>`;
-    h += `<div class="crit quick">${critRow("global", "Ma note d'ensemble", F.global)}<p class="hint">Note vite ici. Les critères ci-dessous, s'il y en a, font ta moyenne.</p></div>`;
-    h += `<details class="refine" ${nCrit ? "open" : ""}><summary>Affiner critère par critère${nCrit ? ` · ${nCrit} noté${nCrit > 1 ? "s" : ""}` : ""}</summary><button type="button" class="btn small ghost" data-guide>Noter pas à pas</button><div class="crit">${activeCrit().map(([k, l]) => critRow(k, l, F.crit?.[k])).join("")}</div></details>`;
-    h += `<div class="share">${!salon() ? `<p class="hint">Rejoins un salon pour mettre tes notes en commun.</p>` : !pub ? `<p>Tes notes sont secrètes. Mets-les en commun pour le classement de tes salons et le jeu à deux.</p><button type="button" class="btn jade small" data-pub ${a == null ? "disabled" : ""}>Mettre en commun</button>${a == null ? `<p class="hint">Donne d'abord une note.</p>` : ""}` : same ? `<p>✓ En commun avec tes salons.</p><button type="button" class="btn link" data-unpub>Retirer de la mise en commun</button>` : `<p>Tu as changé tes notes depuis la mise en commun.</p><div class="row"><button type="button" class="btn jade small" data-pub>Mettre à jour la version commune</button><button type="button" class="btn link" data-unpub>Retirer</button></div>`}</div>`;
+  if (v2()) h += recapHtml(x, st === "vu");
+  if (st !== "a_voir") {
+    const g = num(F.global) ? F.global : null, ca = critAvgOnly(F), nCrit = Object.keys(F.crit || {}).filter(k => num(F.crit[k])).length, low = F.low || (g != null && g < 5);
+    h += `<div class="noteb"><p class="q">${st === "vu" ? "Ma note" : "Ma note pour l'instant <small>(facultatif)</small>"}</p><div class="bign" id="fAvg">${g != null ? fmt(g) : "–"}</div>
+      <div class="nchips" role="group" aria-label="Ma note">${NOTES.map(v => `<button type="button" data-gnote="${v}" aria-pressed="${g === v}">${fmt(v)}</button>`).join("")}</div>
+      ${low ? `<div class="nchips low">${LOW.map(v => `<button type="button" data-gnote="${v}" aria-pressed="${g === v}">${fmt(v)}</button>`).join("")}</div>` : `<button type="button" class="btn link small" data-low>Moins de 5 ?</button>`}
+      ${nCrit && ca != null ? `<p class="cavg">Moyenne de tes ${nCrit} critère${nCrit > 1 ? "s" : ""} : <b>${fmt(ca)}</b>${g == null ? ` <button type="button" class="btn small ghost" data-gnote="${Math.round(ca * 2) / 2}">La prendre</button>` : ""}</p>` : ""}</div>`;
+    h += `<button type="button" class="crit2" data-critx aria-expanded="${!!F.critOpen}"><b>Noter critère par critère</b><span>${F.critOpen ? "Replier ▴" : nCrit ? `${nCrit} noté${nCrit > 1 ? "s" : ""} ▾` : "▾"}</span></button>`;
+    if (F.critOpen) h += `<div class="crits">${activeCrit().map(([k, l]) => { const v = F.crit?.[k]; return `<div class="crow"><span>${esc(l)}${num(v) ? ` <b>${fmt(v)}</b>` : ""}</span><div class="mchips" role="group" aria-label="${esc(l)}">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button type="button" data-cv="${k}:${n}" aria-pressed="${v === n}">${n}</button>`).join("")}</div></div>`; }).join("")}<p class="hint c">Les critères t'aident à affiner. C'est ta note d'ensemble qui compte. <button type="button" class="btn link small" data-guide>Noter pas à pas</button></p></div>`;
+    h += !salon() ? `<p class="hint">Rejoins un salon pour partager ta note avec tes ami·es.</p>`
+      : `<div class="tog"><div><b>Visible dans mes salons</b><small>${pub ? (same ? "Tes ami·es voient ta note (après avoir retourné la carte en mode pari)." : "Tu as changé ta note depuis : touche « Mettre à jour » pour la partager.") : avgOf(F) == null ? "Donne d'abord une note pour la partager." : "Ta note reste secrète, rien qu'à toi."}</small>${pub && !same ? `<button type="button" class="btn small jade" data-pub>Mettre à jour</button>` : ""}</div><button type="button" class="sw2" role="switch" aria-checked="${!!pub}" aria-label="Visible dans mes salons" data-share ${!pub && avgOf(F) == null ? "disabled" : ""}><i></i></button></div>`;
   }
-  h += `<p class="savest" id="fSave" role="status">${msg || ""}</p><div class="row end">${S.notes.has(F.tmdb_id) ? `<button type="button" class="btn link" data-rematch>Pas le bon drama ?</button>` : ""}<button type="button" class="btn link" data-del>${v2() ? "Mettre à la corbeille" : "Retirer de mes dramas"}</button></div>`;
+  h += `<p class="savest" id="fSave" role="status">${msg || ""}</p>`;
   $("fiche").innerHTML = h;
 }
 function critRow(k, l, v) {
@@ -495,8 +519,9 @@ $("fiche").addEventListener("change", e => {
   if (e.target.dataset.crit && F.guide == null) paintFicheKeep();
   if (e.target.id === "fSeen" && e.target.value) { F.seen_at = new Date(e.target.value + "T12:00:00").toISOString(); queueSave(); }
 });
-function paintFicheKeep() { const st = $("fSave")?.textContent; const y = $("fiche").scrollTop; const open = $("fiche").querySelector("details.refine")?.open; paintFiche(st); const dd = $("fiche").querySelector("details.refine"); if (dd && open != null) dd.open = open; $("fiche").scrollTop = y; }
+function paintFicheKeep() { const st = $("fSave")?.textContent; const y = $("fiche").scrollTop; paintFiche(st); $("fiche").scrollTop = y; }
 $("fiche").addEventListener("click", async e => {
+  if (F?.menu && !e.target.closest(".menu2,[data-fmore]")) { F.menu = false; paintFicheKeep(); return; }
   const t = e.target.closest("button"); if (!t) return;
   if (t.dataset.addst) {
     const st = t.dataset.addst, d = { ...F.drama, fetched_at: F.drama?.fetched_at || Date.now() };
@@ -504,7 +529,14 @@ $("fiche").addEventListener("click", async e => {
     try { await act(() => saveNote(clean(F)), "Ajout impossible"); F = structuredClone(S.notes.get(F.tmdb_id)); F.extra = F.extra || {}; paintFiche("Ajouté à ta liste ✓"); } catch {}
     return;
   }
+  if (t.hasAttribute("data-fmore")) { F.menu = !F.menu; paintFicheKeep(); return; }
+  if (t.dataset.gnote != null && t.dataset.gnote !== "") { const v = Number(t.dataset.gnote); F.global = F.global === v ? null : v; paintFicheKeep(); queueSave(); return; }
+  if (t.hasAttribute("data-low")) { F.low = true; paintFicheKeep(); return; }
+  if (t.hasAttribute("data-critx")) { F.critOpen = !F.critOpen; paintFicheKeep(); return; }
+  if (t.dataset.cv) { const [k, v] = t.dataset.cv.split(":"); setCrit(k, F.crit?.[k] === Number(v) ? null : Number(v)); paintFicheKeep(); queueSave(); return; }
+  if (t.hasAttribute("data-share")) { if (myPub().has(F.tmdb_id)) t.dataset.unpub = ""; else t.dataset.pub = ""; }
   if (t.dataset.st) {
+    F.menu = false;
     const st = t.dataset.st, was = F.status; F.status = st;
     if (st === "vu" && was !== "vu") Object.assign(F, finishRow(F));
     if (st === "en_cours" && F.ep == null) F.ep = 0;
@@ -513,23 +545,23 @@ $("fiche").addEventListener("click", async e => {
   }
   if (t.hasAttribute("data-epp") || t.hasAttribute("data-epm")) {
     const tot = F.drama?.episodes; F.ep = Math.max(0, (F.ep || 0) + (t.hasAttribute("data-epp") ? 1 : -1)); if (tot) F.ep = Math.min(F.ep, tot);
-    if (tot && F.ep >= tot && t.hasAttribute("data-epp")) Object.assign(F, finishRow(F));
+    if (tot && F.ep >= tot && t.hasAttribute("data-epp")) { Object.assign(F, finishRow(F)); toast(`Dernier épisode ! « ${F.drama.title} » est rangé dans tes Vus : donne-lui ta note.`); }
     paintFicheKeep(); queueSave(); return;
   }
   if (t.dataset.emo) { const x = F.extra.eps = { ...(F.extra.eps || {}) }; const cur = { ...(x[F.ep] || {}) }; if (cur.e === t.dataset.emo) delete cur.e; else cur.e = t.dataset.emo; if (Object.keys(cur).length) x[F.ep] = cur; else delete x[F.ep]; paintFicheKeep(); queueSave(); return; }
-  if (t.hasAttribute("data-rewatch")) { F.extra = { ...F.extra, rewatching: true }; F.status = "en_cours"; F.ep = 0; paintFicheKeep(); queueSave(); toast("Bon revisionnage ! Ta note et ta date d'origine sont gardées."); return; }
+  if (t.hasAttribute("data-rewatch")) { F.menu = false; F.extra = { ...F.extra, rewatching: true }; F.status = "en_cours"; F.ep = 0; paintFicheKeep(); queueSave(); toast("Bon revisionnage ! Ta note et ta date d'origine sont gardées."); return; }
   if (t.hasAttribute("data-guide")) { F.guide = 0; paintFiche(); return; }
   if (t.hasAttribute("data-guidenext") || t.hasAttribute("data-guideskip")) { F.guide++; paintFiche(); return; }
   if (t.hasAttribute("data-guideprev")) { F.guide = Math.max(0, F.guide - 1); paintFiche(); return; }
   if (t.hasAttribute("data-guideend")) { F.guide = null; paintFiche($("fSave")?.textContent); return; }
   if (t.dataset.clr) { setCrit(t.dataset.clr, null); F.guide == null ? paintFicheKeep() : paintFiche(); queueSave(); return; }
   if (t.hasAttribute("data-resave")) { saving = doSave(); return; }
-  if (t.hasAttribute("data-pub")) {
+  if (t.hasAttribute("data-pub") || (t.dataset && "pub" in t.dataset)) {
     clearTimeout(saveT); saveT = null; await doSave();
     try { const r = await act(() => API.publish(clean(F)), "Mise en commun impossible"); S.published = S.published.filter(p => !(p.user_id === S.user.id && p.tmdb_id === F.tmdb_id)).concat({ ...r, global: r.global == null ? null : Number(r.global) }); S.index = S.index.filter(p => !(p.user_id === S.user.id && p.tmdb_id === F.tmdb_id)).concat({ user_id: S.user.id, tmdb_id: F.tmdb_id, drama: F.drama, published_at: r.published_at }); paintFiche("Mis en commun ✓"); } catch {}
     return;
   }
-  if (t.hasAttribute("data-unpub")) {
+  if (t.hasAttribute("data-unpub") || "unpub" in t.dataset) {
     try { await act(() => API.unpublish(F.tmdb_id), "Retrait impossible"); dropPub(F.tmdb_id); paintFiche("Retiré de la mise en commun"); } catch {}
     return;
   }
@@ -1306,3 +1338,12 @@ document.addEventListener("click", e => {
   if (d.id === "impDlg" && typeof IMP !== "undefined" && IMP) IMP.stop = true;
   d.close();
 });
+
+// Fenêtres qui montent du bas : on les ferme aussi en les faisant glisser vers le bas (depuis la poignée ou le haut).
+{
+  let d = null, y0 = 0, dy = 0;
+  document.addEventListener("pointerdown", e => { const dl = e.target.closest("dialog#fiche,dialog.sheetdlg"); if (!dl || !dl.open) return; const r = dl.getBoundingClientRect(); if (e.clientY - r.top > 64 || e.target.closest("button,input,select,a")) return; d = dl; y0 = e.clientY; dy = 0; d.style.transition = "none"; });
+  document.addEventListener("pointermove", e => { if (!d) return; dy = Math.max(0, e.clientY - y0); d.style.transform = `translateY(${dy}px)`; }, { passive: true });
+  const end = () => { if (!d) return; const dl = d; d = null; dl.style.transition = ""; dl.style.transform = ""; if (dy > 90) dl.close(); };
+  document.addEventListener("pointerup", end); document.addEventListener("pointercancel", end);
+}

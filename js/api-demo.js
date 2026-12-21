@@ -130,7 +130,7 @@
       const old = S.guesses.find(g => g.user_id === me() && g.target_id === target_id && g.tmdb_id === tmdb_id);
       if (old?.revealed_at) return wait(old);
       const p = S.published.find(x => x.user_id === target_id && x.tmdb_id === tmdb_id);
-      const real = p ? (critAvg(p.crit) ?? (p.global ?? null)) : null;
+      const real = p ? (p.global ?? critAvg(p.crit) ?? null) : null;
       if (real == null) throw new Error("Cette note n'est plus en commun.");
       if (value != null && !S.published.some(x => x.user_id === me() && x.tmdb_id === tmdb_id)) throw new Error("Mets d'abord tes propres notes en commun pour parier.");
       const r = { user_id: me(), target_id, tmdb_id, value, revealed_at: now(), real: Math.round(real * 100) / 100, points: value == null ? 0 : Math.max(0, Math.round(10 - Math.abs(value - real) * 4)), created_at: now() };

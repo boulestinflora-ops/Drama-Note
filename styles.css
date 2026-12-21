@@ -1,13 +1,21 @@
 /* Drama notes · styles (polices hébergées ici : aucune requête vers Google) */
 @font-face{font-family:"Black Han Sans";src:url(/fonts/black-han-sans.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Outfit";src:url(/fonts/outfit-latin-ext-400-normal.woff2) format("woff2");font-weight:400;font-display:swap;unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Outfit";src:url(/fonts/outfit-latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Outfit";src:url(/fonts/outfit-latin-ext-600-normal.woff2) format("woff2");font-weight:600;font-display:swap;unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Outfit";src:url(/fonts/outfit-latin-600-normal.woff2) format("woff2");font-weight:600;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Outfit";src:url(/fonts/outfit-latin-ext-700-normal.woff2) format("woff2");font-weight:700;font-display:swap;unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Outfit";src:url(/fonts/outfit-latin-700-normal.woff2) format("woff2");font-weight:700;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Outfit";src:url(/fonts/outfit-latin-ext-800-normal.woff2) format("woff2");font-weight:800;font-display:swap;unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Outfit";src:url(/fonts/outfit-latin-800-normal.woff2) format("woff2");font-weight:800;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:"Gothic A1";src:url(/fonts/gothic-a1-400.woff2) format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:"Gothic A1";src:url(/fonts/gothic-a1-700.woff2) format("woff2");font-weight:700;font-display:swap}
 @font-face{font-family:"Gothic A1";src:url(/fonts/gothic-a1-800.woff2) format("woff2");font-weight:800;font-display:swap}
 :root{color-scheme:light dark;--bg:light-dark(#fbf6f7,#14070b);--card:light-dark(#fff,#22101a);--ink:light-dark(#1c0b10,#ffeef2);--mute:light-dark(#7a5a63,#c9a4ae);--red:light-dark(#d4224c,#f06684);--deep:light-dark(#8f1636,#5c1024);--jade:light-dark(#2f7f6f,#8fd3c2);--gold:#f2c45a;--golddk:light-dark(#8a6a1f,#f2c45a);--line:light-dark(#f1d5db,#3a1c26);--r:18px;--tabs:64px}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 "Gothic A1",system-ui,sans-serif}
-h1,h2,h3{font-family:"Gothic A1",system-ui,sans-serif;font-weight:800;letter-spacing:-.01em;line-height:1.15;margin:0 0 .4em}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 "Outfit","Gothic A1",system-ui,sans-serif}
+h1,h2,h3{font-family:"Outfit","Gothic A1",system-ui,sans-serif;font-weight:800;letter-spacing:-.01em;line-height:1.15;margin:0 0 .4em}
 a{color:var(--red)}
 button,input,select{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
@@ -37,7 +45,7 @@ button,input,select{font:inherit;color:inherit}
 /* ----- appli ----- */
 .top{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:linear-gradient(135deg,var(--red),var(--deep));color:#fff}
 .top .brand{color:#ffd6de;margin:0}.tl{min-width:0}
-.salonpick{display:block;max-width:60vw;border:0;background:none;color:#fff;font:800 20px/1.15 "Gothic A1",sans-serif;padding:2px 0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.salonpick{display:block;max-width:60vw;border:0;background:none;color:#fff;font:800 20px/1.15 "Outfit","Gothic A1",sans-serif;padding:2px 0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 .salonpick::after{content:" ▾";font-size:14px}
 .demobar{background:var(--gold);color:#1c0b10;text-align:center;font-weight:700;font-size:14px;padding:6px 10px}
 .netbar{background:var(--deep);color:#fff;text-align:center;font-size:14px;padding:6px}
@@ -52,17 +60,17 @@ h2.vt{font-size:30px;margin:4px 0 12px}
 /* affiches */
 .poster{position:relative;display:block;aspect-ratio:2/3;border-radius:10px;overflow:hidden;background:linear-gradient(160deg,var(--c1,#d4224c),var(--c2,#8f1636));color:#fff;flex:none}
 .poster img{width:100%;height:100%;object-fit:cover;display:block}
-.poster b{position:absolute;inset:auto 6px 6px;font:800 12px/1.15 "Gothic A1",sans-serif;text-shadow:0 1px 3px #0008}
+.poster b{position:absolute;inset:auto 6px 6px;font:800 12px/1.15 "Outfit","Gothic A1",sans-serif;text-shadow:0 1px 3px #0008}
 /* listes */
 .list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .item{display:grid;grid-template-columns:auto 56px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border-radius:var(--r);padding:10px 12px;cursor:pointer;border:0;width:100%;text-align:left}
 .item.norank{grid-template-columns:56px minmax(0,1fr) auto}
 .item .rk{font:400 22px "Black Han Sans";color:var(--mute);min-width:1.6em;text-align:center}.item .rk.r1{color:var(--golddk)}.item .rk.r2{color:light-dark(#5f6670,#c4cbd4)}.item .rk.r3{color:light-dark(#9a5622,#e0a06a)}
 .item .t{display:block;font-weight:800;line-height:1.25;overflow-wrap:anywhere}.item .s{display:block;color:var(--mute);font-size:13px}
-.score{font:400 26px/1 "Black Han Sans";color:var(--red);text-align:right}.score small{display:block;font:700 12px "Gothic A1";color:var(--mute);margin-top:2px}
+.score{font:400 26px/1 "Black Han Sans";color:var(--red);text-align:right}.score small{display:block;font:700 12px "Outfit","Gothic A1";color:var(--mute);margin-top:2px}
 .prog{display:flex;align-items:center;gap:8px;margin-top:4px}.bar{flex:1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--red)}
 .plus1{border:0;border-radius:999px;background:var(--red);color:#fff;font-weight:800;min-width:44px;min-height:44px;cursor:pointer}
-.group{font:800 13px "Gothic A1";text-transform:uppercase;letter-spacing:.6px;color:var(--mute);margin:20px 0 8px}
+.group{font:800 13px "Outfit","Gothic A1";text-transform:uppercase;letter-spacing:.6px;color:var(--mute);margin:20px 0 8px}
 .empty{background:var(--card);border-radius:var(--r);padding:22px;text-align:center}
 .empty h3{font-size:22px}.empty p{color:var(--mute);margin:0 0 14px}
 .search{width:100%;min-height:46px;border-radius:999px;border:2px solid var(--line);background:var(--card);padding:0 18px;margin:0 0 12px}
@@ -89,7 +97,7 @@ dialog::backdrop{background:#1c0b10aa}
 .eps button{border:0;border-radius:50%;width:44px;height:44px;background:var(--card);font-size:20px;font-weight:800;cursor:pointer}
 .crit{display:grid;gap:4px;margin:0 0 12px}
 .cr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px;background:var(--bg);border-radius:14px;padding:8px 12px}
-.cr label{font-weight:700}.cr output{font:400 22px "Black Han Sans";min-width:2.4em;text-align:right;color:var(--red)}.cr output.nc{color:var(--mute);font:700 14px "Gothic A1"}
+.cr label{font-weight:700}.cr output{font:400 22px "Black Han Sans";min-width:2.4em;text-align:right;color:var(--red)}.cr output.nc{color:var(--mute);font:700 14px "Outfit","Gothic A1"}
 .cr input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--red);height:32px}
 .cr .clr{grid-column:1/-1;justify-self:end;border:0;background:none;color:var(--mute);font-size:13px;text-decoration:underline;cursor:pointer;padding:4px}
 .avg{display:flex;justify-content:space-between;align-items:center;background:linear-gradient(135deg,var(--red),var(--deep));color:#fff;border-radius:16px;padding:12px 16px;margin:0 0 12px}
@@ -220,7 +228,7 @@ details.refine{margin:8px 0 12px}details.refine summary{cursor:pointer;font-weig
 .tp{position:relative;width:62px;border:0;background:none;padding:0;cursor:pointer;color:inherit;text-align:center}.tp .poster{width:62px}.tp small{display:block;font-size:10px;line-height:1.1;overflow:hidden;max-height:2.2em}.tp.sel .poster{outline:3px solid var(--gold);outline-offset:2px}
 .tp i{position:absolute;top:2px;right:2px;font-style:normal;background:var(--jade);color:#fff;font-size:11px;font-weight:800;border-radius:6px;padding:1px 5px}
 .tchoose{position:sticky;bottom:90px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;background:var(--card);border-radius:18px;padding:10px;box-shadow:0 8px 24px rgba(143,22,54,.2);margin:0 0 12px;z-index:3}
-.tchoose button[data-tset]{border:0;border-radius:12px;width:48px;height:48px;color:#fff;font:400 22px "Black Han Sans";cursor:pointer}.tchoose button[data-tset=""]{width:auto;padding:0 12px;background:var(--mute);font:800 14px "Gothic A1"}
+.tchoose button[data-tset]{border:0;border-radius:12px;width:48px;height:48px;color:#fff;font:400 22px "Black Han Sans";cursor:pointer}.tchoose button[data-tset=""]{width:auto;padding:0 12px;background:var(--mute);font:800 14px "Outfit","Gothic A1"}
 .bilan{background:linear-gradient(160deg,var(--red),var(--deep));color:#fff;border-radius:22px;padding:20px;margin:0 0 14px}.bilan .hint{color:#ffd6de}.bilan .kpis div{background:#ffffff1f}.bilan .kpis b{color:var(--gold)}.bilan .kpis small{color:#ffe3ea}.bilan .toplist b{color:var(--gold)}
 .xtr label .btn.link{grid-column:1/-1;justify-self:start;padding:2px 0}
 .seg{max-width:100%;overflow-x:auto}.seg button{white-space:nowrap}
@@ -274,6 +282,9 @@ details.refine{margin:8px 0 12px}details.refine summary{cursor:pointer;font-weig
 .bdg{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}.bd b{overflow-wrap:anywhere}
 /* ---------- Typo de la version d'origine : titres en Black Han Sans ---------- */
 body{line-height:1.55}
-h1,h2,h3{font-family:"Black Han Sans","Gothic A1",sans-serif;font-weight:400;letter-spacing:0;line-height:1.08}
+h1,h2,h3{font-family:"Black Han Sans","Outfit","Gothic A1",sans-serif;font-weight:400;letter-spacing:0;line-height:1.08}
 h2.vt{font-size:34px}
 .empty h3,.plus h3{font-size:24px}
+
+/* Texte courant en Outfit */
+body{font-family:"Outfit","Gothic A1",system-ui,sans-serif}

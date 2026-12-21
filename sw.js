@@ -1,7 +1,7 @@
 // Drama notes · fonctionnement hors ligne de l'interface (les données, elles, viennent toujours du serveur).
-const V = "dn-v11";
+const V = "dn-v12";
 const SHELL = ["/", "/index.html", "/styles.css", "/js/config.js", "/js/calculs.js", "/js/cartes.js", "/js/boot.js", "/js/api.js", "/js/api-demo.js", "/js/app.js", "/vendor/supabase.js",
-  "/fonts/black-han-sans.woff2", "/fonts/gothic-a1-400.woff2", "/fonts/gothic-a1-700.woff2", "/fonts/gothic-a1-800.woff2", "/fonts/archivo-black.woff2", "/icons/icon-192.png", "/manifest.webmanifest"];
+  "/fonts/black-han-sans.woff2", "/fonts/gothic-a1-400.woff2", "/fonts/gothic-a1-700.woff2", "/fonts/gothic-a1-800.woff2", "/fonts/archivo-black.woff2", "/fonts/outfit-latin-400-normal.woff2", "/fonts/outfit-latin-600-normal.woff2", "/fonts/outfit-latin-700-normal.woff2", "/fonts/outfit-latin-800-normal.woff2", "/icons/icon-192.png", "/manifest.webmanifest"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {

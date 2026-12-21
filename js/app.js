@@ -393,9 +393,10 @@ function openFiche(id) {
 // « Pas le bon drama ? » : chercher le bon sur TMDB et y déplacer mes notes (statut, notes, dates, épisode).
 async function rematch() {
   const old = F.tmdb_id, cur = S.notes.get(old); if (!cur) return;
-  const q = await askText("Retrouver le bon drama", "Son titre (en anglais ou en coréen marche mieux)", cur.drama?.original && cur.drama.original !== cur.drama.title ? cur.drama.title : cur.drama?.title || "", "Chercher", 80); if (!q) return;
+  const t0 = cur.drama?.title || "", latin = /^[\p{Script=Latin}\p{N}\p{P}\p{Zs}]+$/u.test(t0);
+  const q = await askText("Retrouver le bon drama", "Tape son titre, en anglais de préférence (ex. : Flower of Evil)", latin ? t0 : "", "Chercher", 80); if (!q) return;
   let res; try { res = (await act(() => API.tmdbSearch(q), "Recherche impossible")).results.filter(m => m.id !== old); } catch { return; }
-  if (!res.length) { toast("Rien trouvé : essaie le titre anglais ou coréen."); return; }
+  if (!res.length) { toast("Rien trouvé avec ce titre : essaie le titre anglais.", () => rematch(), "Réessayer"); return; }
   let d = $("rmDlg"); if (!d) { d = document.createElement("dialog"); d.id = "rmDlg"; d.setAttribute("aria-labelledby", "rmT"); document.body.appendChild(d); }
   d.innerHTML = `<div class="dhead"><h2 id="rmT">Lequel est le bon&nbsp;?</h2><button type="button" class="x" data-rmx aria-label="Fermer">✕</button></div><p class="hint">Tes notes, ton statut et tes dates passeront sur le drama choisi.</p><ul class="implist">${res.slice(0, 10).map(m => `<li><button type="button" class="rmpick" data-rmid="${m.id}">${poster(m)}<span><b>${esc(m.title)}</b> <small>${[m.year, m.country, m.anim ? "animé" : ""].filter(Boolean).join(" · ")}${m.original && m.original !== m.title ? ` · ${esc(m.original)}` : ""}</small></span></button></li>`).join("")}</ul>`;
   const pick = await new Promise(r => { d.onclick = e => { const b = e.target.closest("[data-rmid],[data-rmx]"); if (b) { d.close(); r(b.dataset.rmid ? res.find(m => m.id === Number(b.dataset.rmid)) : null); } }; d.oncancel = () => r(null); d.showModal(); });

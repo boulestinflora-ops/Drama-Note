@@ -36,6 +36,7 @@ export default async function handler(req, res) {
         // Épisodes déjà diffusés (toutes saisons, hors épisodes spéciaux) et date du prochain : pour « nouvel épisode ».
         aired: (() => { const l = d.last_episode_to_air; if (!l) return null; return (d.seasons || []).filter(x => x.season_number > 0 && x.season_number < l.season_number).reduce((t, x) => t + (x.episode_count || 0), 0) + (l.episode_number || 0); })(),
         next_air: d.next_episode_to_air?.air_date || null,
+        runtime: d.episode_run_time?.[0] || d.last_episode_to_air?.runtime || null,
       });
     }
     const query = String(q || "").trim().slice(0, 80);

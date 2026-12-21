@@ -204,6 +204,19 @@ async function refreshAired(list) {
   } finally { airedBusy = false; }
   if (location.hash.slice(1) === "liste" || !location.hash) renderList();
 }
+// Durée d'un épisode (minutes) : celle de TMDB, gardée dans ce navigateur ; 60 min si inconnue.
+const rtCache = () => { try { return JSON.parse(localStorage.getItem("dn-rt") || "{}"); } catch { return {}; } };
+let rtBusy = false;
+async function fillRuntimes(list) {
+  if (rtBusy) return; const c = rtCache(), todo = list.filter(n => !n.drama?.runtime && c[n.tmdb_id] === undefined).slice(0, 15); if (!todo.length) return; rtBusy = true;
+  try { await Promise.all(todo.map(async n => { try { const d = await API.tmdbDetails(n.tmdb_id); c[n.tmdb_id] = d.runtime || 0; } catch {} })); try { localStorage.setItem("dn-rt", JSON.stringify(c)); } catch {} } finally { rtBusy = false; }
+  if (view() === "liste") renderList();
+}
+const runtimeOf = n => n.drama?.runtime || rtCache()[n.tmdb_id] || 60;
+function watchTime(live) {
+  const min = live.reduce((t, n) => t + (n.status === "vu" ? (n.drama?.episodes || n.ep || 0) : (n.ep || 0)) * runtimeOf(n), 0), h = Math.round(min / 60);
+  return h >= 200 ? { v: `${Math.round(h / 24)} jours`, l: `de visionnage · ${h.toLocaleString("fr-FR")} h` } : { v: `${h} h`, l: "de visionnage" };
+}
 const newEps = n => { const a = airedCache()[n.tmdb_id]?.aired; return a ? Math.max(0, a - (n.ep || 0)) : 0; };
 const nextAir = n => { const d = airedCache()[n.tmdb_id]?.next; return d && new Date(d) >= new Date(new Date().toDateString()) ? new Date(d).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }) : ""; };
 // Mes repères : note mise en commun, carte retournée par une amie.
@@ -222,7 +235,8 @@ function renderList() {
   if (live.length >= 5 && !store.get("dn-keyok-" + S.user.id)) html += `<div class="card keyrem"><b>🔑 Ta clé est-elle en lieu sûr ?</b><p class="hint">Tu as déjà ${live.length} dramas. Ton compte n'a pas d'e-mail : si ce navigateur est vidé ou si tu changes de téléphone, seule ta clé de récupération permet de tout retrouver.</p><div class="row"><button type="button" class="btn small jade" data-keyok>Oui, je l'ai gardée</button><button type="button" class="btn small ghost" data-newkey>Créer une nouvelle clé</button></div></div>`;
   // petit bilan
   const vus = live.filter(n => n.status === "vu"), eps = live.reduce((t, n) => t + (n.status === "vu" ? (n.drama?.episodes || n.ep || 0) : (n.ep || 0)), 0), notes = vus.map(avgOf).filter(x => x != null);
-  html += `<div class="lkpis"><div><b>${eps.toLocaleString("fr-FR")}</b><small>épisodes vus</small></div><div><b>${notes.length ? fmt(notes.reduce((a, b) => a + b, 0) / notes.length) : "–"}</b><small>ma moyenne</small></div><div><b>${live.filter(n => myPub().has(n.tmdb_id)).length}</b><small>partagés</small></div></div>`;
+  html += `<div class="lkpis"><div><b>${eps.toLocaleString("fr-FR")}</b><small>épisodes vus</small></div>${(() => { const w = watchTime(live); return `<div><b>${w.v}</b><small>${w.l}</small></div>`; })()}<div><b>${notes.length ? fmt(notes.reduce((a, b) => a + b, 0) / notes.length) : "–"}</b><small>ma moyenne</small></div><div><b>${live.filter(n => myPub().has(n.tmdb_id)).length}</b><small>partagés</small></div></div>`;
+  fillRuntimes(live.filter(n => n.status === "vu" || n.ep));
   // onglets de statut (seulement ceux qui ont des dramas)
   const cnt = Object.fromEntries(STAT.map(([k]) => [k, all.filter(n => (n.status || "a_voir") === k).length]));
   const tabs = STAT.filter(([k]) => cnt[k]);
@@ -392,7 +406,7 @@ async function rematch() {
   clearTimeout(saveT); saveT = null;
   try {
     let det = pick; try { det = await API.tmdbDetails(pick.id); } catch {}
-    const row = clean({ ...cur, ...F, tmdb_id: pick.id, drama: { title: det.title, original: det.original, year: det.year, poster: det.poster, episodes: det.episodes, genres: det.genres || [], platforms: det.platforms || [], country: det.country, fetched_at: Date.now() } });
+    const row = clean({ ...cur, ...F, tmdb_id: pick.id, drama: { title: det.title, original: det.original, year: det.year, poster: det.poster, episodes: det.episodes, genres: det.genres || [], platforms: det.platforms || [], country: det.country, runtime: det.runtime || null, fetched_at: Date.now() } });
     await act(() => saveNote(row), "Changement impossible");
     if (pubd) dropPub(old);
     await act(() => API.deleteNote(old), "Changement impossible"); S.notes.delete(old);
@@ -405,7 +419,7 @@ async function refreshDrama(n) {
   if (n.status === "vu" || n.status === "abandon" || Date.now() - (n.drama?.fetched_at || 0) < 7 * 864e5) return;
   try {
     const d = await API.tmdbDetails(n.tmdb_id);
-    const drama = { ...n.drama, title: d.title || n.drama.title, original: d.original, year: d.year, poster: d.poster, episodes: d.episodes, genres: d.genres, platforms: d.platforms, country: d.country, fetched_at: Date.now() };
+    const drama = { ...n.drama, title: d.title || n.drama.title, original: d.original, year: d.year, poster: d.poster, episodes: d.episodes, genres: d.genres, platforms: d.platforms, country: d.country, runtime: d.runtime || null, fetched_at: Date.now() };
     const changed = drama.episodes !== n.drama?.episodes || JSON.stringify(drama.platforms) !== JSON.stringify(n.drama?.platforms);
     await saveNote({ ...S.notes.get(n.tmdb_id), drama });
     if (F && F.tmdb_id === n.tmdb_id) { F.drama = drama; if (changed) paintFicheKeep(); }
@@ -564,7 +578,7 @@ $("aRes").addEventListener("click", async e => {
   b.disabled = true; $("aMsg").textContent = "Récupération des épisodes et des plateformes…";
   try {
     const d = await API.tmdbDetails(id);
-    const drama = { title: d.title, original: d.original, year: d.year, poster: d.poster, episodes: d.episodes, genres: d.genres, platforms: d.platforms, country: d.country, fetched_at: Date.now() };
+    const drama = { title: d.title, original: d.original, year: d.year, poster: d.poster, episodes: d.episodes, genres: d.genres, platforms: d.platforms, country: d.country, runtime: d.runtime || null, fetched_at: Date.now() };
     $("addDlg").close(); F = { tmdb_id: id, drama, crit: {}, status: null, isNew: true }; paintFiche(); $("fiche").showModal();
   } catch (err) { $("aMsg").textContent = err.message; b.disabled = false; }
 });
@@ -1067,7 +1081,7 @@ async function impClick(e) {
   for (const x of pick) {
     if (seen.has(x.match.id)) continue; seen.add(x.match.id);
     let d = x.match; try { d = await API.tmdbDetails(x.match.id); } catch {}
-    rows.push(clean({ tmdb_id: x.match.id, drama: { title: d.title, original: d.original, year: d.year, poster: d.poster, episodes: d.episodes, genres: d.genres || [], platforms: d.platforms || [], country: d.country, fetched_at: Date.now() }, ...x.row }));
+    rows.push(clean({ tmdb_id: x.match.id, drama: { title: d.title, original: d.original, year: d.year, poster: d.poster, episodes: d.episodes, genres: d.genres || [], platforms: d.platforms || [], country: d.country, runtime: d.runtime || null, fetched_at: Date.now() }, ...x.row }));
     IMP.msg = `Préparation : ${rows.length}/${pick.length}`; $("impMsg").textContent = IMP.msg;
   }
   try {

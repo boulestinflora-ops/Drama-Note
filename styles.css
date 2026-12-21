@@ -430,3 +430,6 @@ dialog.sheetdlg{margin:auto auto 0;width:min(560px,100%);max-width:100%;border-r
 @media (max-width:380px){header.wrap{gap:8px}header.wrap>span{font-size:19px!important;white-space:nowrap}#recOpen{white-space:nowrap}}
 @media (max-width:380px){header.wrap{flex-wrap:wrap}}
 @media (max-width:480px){.betmode{flex-wrap:wrap}.betmode>.btn.link{flex-basis:100%;text-align:left;padding-left:0;min-height:0}}
+.lkpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:520px){.lkpis{grid-template-columns:repeat(2,minmax(0,1fr))}.lkpis>div{display:flex;align-items:baseline;gap:8px;padding:9px 12px}.lkpis small{margin:0}}
+@media (max-width:520px){.lkpis>div{display:block;padding:9px 12px}.lkpis small{margin-top:2px}}

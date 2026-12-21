@@ -160,7 +160,7 @@ function renderRank() {
   const seg = s ? `<div class="seg" role="group" aria-label="Quel classement"><button type="button" data-rank="salon" aria-pressed="${mode === "salon"}">${esc(s.name)}</button><button type="button" data-rank="moi" aria-pressed="${mode === "moi"}">Mes notes</button></div>` : "";
   let body;
   if (!all.length) body = mode === "salon"
-    ? `<div class="empty">${emptyArt("fan")}<h3>Rien de mis en commun pour l'instant</h3><p>Note un drama, puis touche « Mettre en commun » dans sa fiche : il apparaîtra ici pour tout le salon.</p><button class="btn" data-go="liste">Aller à ma liste</button></div>`
+    ? `<div class="empty">${emptyArt("fan")}<h3>Rien de mis en commun pour l'instant</h3><p>Note un drama, puis touche « Mettre en commun » dans sa fiche : il apparaîtra ici pour tout le salon.</p><button class="btn" data-go="liste">Aller à mes dramas</button></div>`
     : `<div class="empty">${emptyArt("crown")}<h3>Ton classement est vide</h3><p>Ajoute un drama que tu as vu et donne-lui ta note.</p><button class="btn gold" data-add>+ Ajouter un drama</button></div>`;
   else {
     const filters = all.length > 5 ? `<div class="filters"><input class="search" id="rankQ" type="search" placeholder="Chercher dans le classement" value="${esc(rankQ)}" aria-label="Chercher dans le classement">${genres.length > 1 ? `<select id="rankG" aria-label="Filtrer par genre"><option value="">Tous les genres</option>${genres.map(g => `<option ${g === rankG ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>` : ""}</div>` : "";
@@ -181,7 +181,7 @@ function renderRank() {
 document.addEventListener("input", e => { if (e.target.id === "rankQ") { rankQ = e.target.value; renderRank(); } });
 document.addEventListener("change", e => { if (e.target.id === "rankG") { rankG = e.target.value; renderRank(); } });
 
-// ---------- Ma liste ----------
+// ---------- Mes dramas ----------
 let listQ = "", listP = "", listG = "", listSort = store.get("dn-sort") || "recent";
 const foldT = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const liveNotes = () => [...S.notes.values()].filter(n => !n.extra?.trashed_at);
@@ -196,11 +196,11 @@ function renderList() {
   const plats = [...new Set(live.flatMap(n => n.drama?.platforms || []))].sort(), genres = [...new Set(live.flatMap(n => genresOf(n.drama)))].sort((a, b) => a.localeCompare(b, "fr"));
   const all = live.filter(n => (!listQ || foldT(n.drama?.title + " " + n.drama?.original).includes(foldT(listQ))) && (!listP || (n.drama?.platforms || []).includes(listP)) && (!listG || genresOf(n.drama).includes(listG)));
   const keepFocus = document.activeElement?.id === "listQ";
-  let html = `<h2 class="vt">Ma liste</h2>`;
+  let html = `<h2 class="vt">Mes dramas</h2>`;
   if (!live.length) html += `<div class="empty">${emptyArt("sparkle")}<h3>Bienvenue !</h3><p>Ajoute les dramas que tu regardes, que tu as vus ou que tu veux voir.</p><button class="btn gold" data-add>+ Ajouter un drama</button></div>`;
   else {
     if (live.length >= 5 && !store.get("dn-keyok-" + S.user.id)) html += `<div class="card keyrem"><b>🔑 Ta clé est-elle en lieu sûr ?</b><p class="hint">Tu as déjà ${live.length} dramas. Ton compte n'a pas d'e-mail : si ce navigateur est vidé ou si tu changes de téléphone, seule ta clé de récupération permet de tout retrouver.</p><div class="row"><button type="button" class="btn small jade" data-keyok>Oui, je l'ai gardée</button><button type="button" class="btn small ghost" data-newkey>Créer une nouvelle clé</button></div></div>`;
-    html += `<input class="search" id="listQ" type="search" placeholder="Chercher dans ma liste" value="${esc(listQ)}" aria-label="Chercher dans ma liste">`;
+    html += `<input class="search" id="listQ" type="search" placeholder="Chercher dans mes dramas" value="${esc(listQ)}" aria-label="Chercher dans mes dramas">`;
     html += `<div class="filters">${plats.length ? `<select id="listP" aria-label="Filtrer par plateforme"><option value="">Toutes les plateformes</option>${plats.map(x => `<option ${x === listP ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : ""}${genres.length > 1 ? `<select id="listG" aria-label="Filtrer par genre"><option value="">Tous les genres</option>${genres.map(x => `<option ${x === listG ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : ""}<select id="listSort" aria-label="Trier">${SORTS.map(([k, l]) => `<option value="${k}" ${k === listSort ? "selected" : ""}>Tri : ${l}</option>`).join("")}</select></div>`;
     for (const [st, lab] of STAT) {
       const g = sortNotes(all.filter(n => (n.status || "a_voir") === st));
@@ -297,7 +297,7 @@ function paintFiche(msg) {
     h += `<details class="refine" ${nCrit ? "open" : ""}><summary>Affiner critère par critère${nCrit ? ` · ${nCrit} noté${nCrit > 1 ? "s" : ""}` : ""}</summary><button type="button" class="btn small ghost" data-guide>Noter pas à pas</button><div class="crit">${activeCrit().map(([k, l]) => critRow(k, l, F.crit?.[k])).join("")}</div></details>`;
     h += `<div class="share">${!salon() ? `<p class="hint">Rejoins un salon pour mettre tes notes en commun.</p>` : !pub ? `<p>Tes notes sont secrètes. Mets-les en commun pour le classement de tes salons et le jeu à deux.</p><button type="button" class="btn jade small" data-pub ${a == null ? "disabled" : ""}>Mettre en commun</button>${a == null ? `<p class="hint">Donne d'abord une note.</p>` : ""}` : same ? `<p>✓ En commun avec tes salons.</p><button type="button" class="btn link" data-unpub>Retirer de la mise en commun</button>` : `<p>Tu as changé tes notes depuis la mise en commun.</p><div class="row"><button type="button" class="btn jade small" data-pub>Mettre à jour la version commune</button><button type="button" class="btn link" data-unpub>Retirer</button></div>`}</div>`;
   }
-  h += `<p class="savest" id="fSave" role="status">${msg || ""}</p><div class="row end"><button type="button" class="btn link" data-del>${v2() ? "Mettre à la corbeille" : "Retirer de ma liste"}</button></div>`;
+  h += `<p class="savest" id="fSave" role="status">${msg || ""}</p><div class="row end"><button type="button" class="btn link" data-del>${v2() ? "Mettre à la corbeille" : "Retirer de mes dramas"}</button></div>`;
   $("fiche").innerHTML = h;
 }
 function critRow(k, l, v) {

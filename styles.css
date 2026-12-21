@@ -475,3 +475,11 @@ dialog#fiche{margin:auto auto 0;width:min(560px,100%);max-width:100%;max-height:
 .ec{flex-wrap:wrap}.ec>.epask{flex-basis:100%;margin-top:2px}
 .fnotes{display:grid;grid-template-columns:repeat(auto-fit,minmax(32px,1fr));gap:4px}
 .fh2 .more.x3{font-size:16px;background:none;width:34px}.fh2 .menu2{right:34px}
+/* Mes dramas : ajouter depuis la recherche, À voir, relance, coups de cœur */
+.addq{display:block;width:100%;border:0;cursor:pointer;background:light-dark(#fff3d6,#3a2a0c);color:var(--ink);border-radius:14px;padding:12px 14px;margin:0 0 10px;font:700 14px "Lexend",sans-serif;text-align:left;box-shadow:inset 0 0 0 1.5px var(--gold)}
+.why{display:block;font-size:11.5px;color:light-dark(#b5651d,#f2c45a);font-weight:700;margin-top:2px}
+.startb{flex:none;border:0;cursor:pointer;background:var(--gold);color:#1c0b10;font:800 12.5px "Lexend",sans-serif;border-radius:999px;padding:8px 12px;box-shadow:0 3px 0 #c59a35;white-space:nowrap}
+.stale{flex-basis:100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:var(--bg);border-radius:14px;padding:8px 10px;font-size:12.5px;font-weight:600}.stale span{flex:1;min-width:150px}
+.fav{color:#f2b33a}.gm.f{background:#f2c45a;color:#1c0b10}
+.favb{width:100%;margin-top:12px}
+.whyb{background:var(--bg);border-radius:18px;padding:12px 14px;margin-bottom:12px;display:grid;gap:8px}.whyb .q{margin:0}.whyb .fchip{font-size:12.5px;padding:7px 11px}.btn.wide{width:100%}

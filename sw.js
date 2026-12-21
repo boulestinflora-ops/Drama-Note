@@ -1,5 +1,5 @@
 // Drama notes · fonctionnement hors ligne de l'interface (les données, elles, viennent toujours du serveur).
-const V = "dn-v7";
+const V = "dn-v8";
 const SHELL = ["/", "/index.html", "/styles.css", "/js/config.js", "/js/calculs.js", "/js/boot.js", "/js/api.js", "/js/api-demo.js", "/js/app.js", "/vendor/supabase.js",
   "/fonts/black-han-sans.woff2", "/fonts/gothic-a1-400.woff2", "/fonts/gothic-a1-700.woff2", "/fonts/gothic-a1-800.woff2", "/fonts/archivo-black.woff2", "/icons/icon-192.png", "/manifest.webmanifest"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });

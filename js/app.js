@@ -222,7 +222,7 @@ function renderList() {
   if (live.length >= 5 && !store.get("dn-keyok-" + S.user.id)) html += `<div class="card keyrem"><b>🔑 Ta clé est-elle en lieu sûr ?</b><p class="hint">Tu as déjà ${live.length} dramas. Ton compte n'a pas d'e-mail : si ce navigateur est vidé ou si tu changes de téléphone, seule ta clé de récupération permet de tout retrouver.</p><div class="row"><button type="button" class="btn small jade" data-keyok>Oui, je l'ai gardée</button><button type="button" class="btn small ghost" data-newkey>Créer une nouvelle clé</button></div></div>`;
   // petit bilan
   const vus = live.filter(n => n.status === "vu"), eps = live.reduce((t, n) => t + (n.status === "vu" ? (n.drama?.episodes || n.ep || 0) : (n.ep || 0)), 0), notes = vus.map(avgOf).filter(x => x != null);
-  html += `<p class="lkpi"><b>${vus.length}</b> vu${vus.length > 1 ? "s" : ""} · <b>${eps.toLocaleString("fr-FR")}</b> épisode${eps > 1 ? "s" : ""}${notes.length ? ` · <b>${fmt(notes.reduce((a, b) => a + b, 0) / notes.length)}</b> de moyenne` : ""}</p>`;
+  html += `<div class="lkpis"><div><b>${vus.length}</b><small>drama${vus.length > 1 ? "s" : ""} vu${vus.length > 1 ? "s" : ""}</small></div><div><b>${eps.toLocaleString("fr-FR")}</b><small>épisode${eps > 1 ? "s" : ""}</small></div><div><b>${notes.length ? fmt(notes.reduce((a, b) => a + b, 0) / notes.length) : "–"}</b><small>ma moyenne</small></div></div>`;
   // onglets de statut (seulement ceux qui ont des dramas)
   const cnt = Object.fromEntries(STAT.map(([k]) => [k, all.filter(n => (n.status || "a_voir") === k).length]));
   const tabs = STAT.filter(([k]) => cnt[k]);

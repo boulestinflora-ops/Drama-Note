@@ -395,3 +395,7 @@ dialog.sheetdlg{margin:auto auto 0;width:min(560px,100%);max-width:100%;border-r
 #finDlg h2{font-size:26px;color:var(--red);margin:16px 0 4px}#finDlg p{margin:0}
 .fnotes{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}.fnotes button{border:0;cursor:pointer;font:400 14px "Bungee",sans-serif;background:light-dark(#fbe9ee,#3a1520);color:var(--red);border-radius:12px;min-width:44px;min-height:42px}.fnotes [aria-pressed=true]{background:var(--red);color:#fff;box-shadow:0 0 0 2px var(--gold)}
 .qarow .btn{white-space:nowrap}.fnotes{gap:5px}.fnotes button{min-width:38px;font-size:13px}
+.lkpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.lkpis>div{background:var(--card);border-radius:16px;padding:10px 12px;box-shadow:0 2px 10px rgba(143,22,54,.07)}
+.lkpis b{display:block;font:400 22px/1.1 "Bungee",sans-serif;color:var(--red);white-space:nowrap}
+.lkpis small{display:block;font-size:11.5px;font-weight:600;color:var(--mute);margin-top:2px}

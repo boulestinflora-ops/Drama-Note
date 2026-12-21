@@ -183,13 +183,13 @@ document.addEventListener("input", e => { if (e.target.id === "rankQ") { rankQ =
 document.addEventListener("change", e => { if (e.target.id === "rankG") { rankG = e.target.value; renderRank(); } });
 
 // ---------- Mes dramas ----------
-let listQ = "", listP = "", listG = "", listSort = store.get("dn-sort") || "recent";
+let listQ = "", listP = "", listG = "", listSort = store.get("dn-sort2") || "note";
 const foldT = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const liveNotes = () => [...S.notes.values()].filter(n => !n.extra?.trashed_at);
 const SORTS = [["recent", "Récents"], ["titre", "Titre"], ["note", "Note"], ["annee", "Année"]];
 function sortNotes(g) {
   const by = { recent: (a, b) => String(b.updated_at).localeCompare(String(a.updated_at)), titre: (a, b) => String(a.drama?.title).localeCompare(String(b.drama?.title), "fr"),
-    note: (a, b) => (avgOf(b) ?? -1) - (avgOf(a) ?? -1), annee: (a, b) => (b.drama?.year || 0) - (a.drama?.year || 0) }[listSort] || (() => 0);
+    note: (a, b) => (avgOf(b) ?? -1) - (avgOf(a) ?? -1) || String(a.drama?.title).localeCompare(String(b.drama?.title), "fr"), annee: (a, b) => (b.drama?.year || 0) - (a.drama?.year || 0) }[listSort] || (() => 0);
   return g.sort(by);
 }
 // « En cours » : le dernier regardé en premier. Ailleurs : les coups de cœur en tête.
@@ -297,7 +297,7 @@ function openFilters(mode = "filtres") {
   const live = liveNotes(), plats = [...new Set(live.flatMap(n => n.drama?.platforms || []))].sort(), genres = [...new Set(live.flatMap(n => genresOf(n.drama)))].sort((a, b) => a.localeCompare(b, "fr"));
   let d = $("filtDlg"); if (!d) { d = document.createElement("dialog"); d.id = "filtDlg"; d.className = "sheetdlg"; d.setAttribute("aria-labelledby", "fdT"); document.body.appendChild(d);
     d.addEventListener("click", e => { const b = e.target.closest("[data-fs],[data-fp],[data-fg],[data-fclose],[data-freset],[data-ffav]"); if (e.target === d) return d.close(); if (!b) return; const x = b.dataset;
-      if (x.fs) { listSort = x.fs; store.set("dn-sort", listSort); } if ("fp" in x) listP = x.fp === listP ? "" : x.fp; if ("fg" in x) listG = x.fg === listG ? "" : x.fg; if ("freset" in x) { listP = ""; listG = ""; listFav = false; } if ("ffav" in x) listFav = !listFav;
+      if (x.fs) { listSort = x.fs; store.set("dn-sort2", listSort); } if ("fp" in x) listP = x.fp === listP ? "" : x.fp; if ("fg" in x) listG = x.fg === listG ? "" : x.fg; if ("freset" in x) { listP = ""; listG = ""; listFav = false; } if ("ffav" in x) listFav = !listFav;
       if ("fclose" in x) return d.close(); renderList(); if (x.fs) return d.close(); openFilters(d.dataset.mode); }); }
   d.dataset.mode = mode;
   const chip = (attr, v, on) => `<button type="button" class="fchip" ${attr}="${esc(v)}" aria-pressed="${on}">${esc(v)}</button>`;

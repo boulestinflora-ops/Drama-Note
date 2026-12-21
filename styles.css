@@ -483,3 +483,6 @@ dialog#fiche{margin:auto auto 0;width:min(560px,100%);max-width:100%;max-height:
 .fav{color:#f2b33a}.gm.f{background:#f2c45a;color:#1c0b10}
 .favb{width:100%;margin-top:12px}
 .whyb{background:var(--bg);border-radius:18px;padding:12px 14px;margin-bottom:12px;display:grid;gap:8px}.whyb .q{margin:0}.whyb .fchip{font-size:12.5px;padding:7px 11px}.btn.wide{width:100%}
+.noteb .crit2{margin:12px 0 0;text-align:left}.noteb .crit2[aria-expanded=true]{background:var(--card);margin-bottom:0}.noteb .crits{text-align:left;margin:4px 0 0}
+.noteb.perso{background:light-dark(#fff3f6,#2a1018);box-shadow:inset 0 0 0 1.5px light-dark(#f6d3dc,#4a2030)}.noteb.perso .q{color:var(--red)}.bign.sm{font-size:34px;margin-bottom:8px}
+.score .perso{display:block;font:700 11px "Lexend",sans-serif;color:var(--red);text-align:right;margin-top:2px}

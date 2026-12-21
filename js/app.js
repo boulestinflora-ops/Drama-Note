@@ -267,7 +267,7 @@ function renderList() {
     html += `<ul class="list">${g.map(n => {
       const a = avgOf(n), st = n.status, why = n.extra?.why;
       const sub = `<span class="s">${[st === "vu" && n.seen_at ? new Date(n.seen_at).toLocaleDateString("fr-FR", { month: "short", year: "numeric" }) : "", ...(n.drama?.platforms || []).slice(0, 2).map(esc), n.drama?.year || ""].filter(Boolean).slice(0, 3).join(" · ")}</span>`;
-      return `<li class="sw"><span class="swact" aria-hidden="true">${ICO.check}<b>Statut</b></span><div class="item norank" role="button" tabindex="0" data-open="${n.tmdb_id}" data-qa="${n.tmdb_id}">${poster(n.drama)}<span><span class="t">${n.extra?.fav ? `<span class="fav" aria-label="Coup de cœur">★</span> ` : ""}${esc(n.drama?.title)}</span>${sub}${why && st === "a_voir" ? `<span class="why">${esc(why)}</span>` : ""}${marks(n)}</span>${st === "a_voir" ? `<button type="button" class="startb" data-start="${n.tmdb_id}">Je commence</button>` : `<span class="score">${a != null ? fmt(a) : ""}</span>`}</div></li>`;
+      return `<li class="sw"><span class="swact" aria-hidden="true">${ICO.check}<b>Statut</b></span><div class="item norank" role="button" tabindex="0" data-open="${n.tmdb_id}" data-qa="${n.tmdb_id}">${poster(n.drama)}<span><span class="t">${n.extra?.fav ? `<span class="fav" aria-label="Coup de cœur">★</span> ` : ""}${esc(n.drama?.title)}</span>${sub}${why && st === "a_voir" ? `<span class="why">${esc(why)}</span>` : ""}${marks(n)}</span>${st === "a_voir" ? `<button type="button" class="startb" data-start="${n.tmdb_id}">Je commence</button>` : `<span class="score">${a != null ? fmt(a) : ""}${num(n.global) ? `<small class="perso" title="Ma note perso">♥ ${fmt(n.global)}</small>` : ""}</span>`}</div></li>`;
     }).join("")}</ul>`;
   }
   if (!store.get("dn-qahint") && listSt !== "en_cours" && g.length > 2) html += `<p class="hint qahint">Astuce : garde le doigt appuyé sur un drama (ou fais-le glisser vers la droite) pour changer son statut sans ouvrir sa fiche. <button type="button" class="btn link" data-qahint>Compris</button></p>`;
@@ -320,10 +320,10 @@ function quickMenu(id) {
       if ("qnote" in b.dataset) openFiche(id);
       if ("qtrash" in b.dataset) trashNote(id); }); }
   d.dataset.id = n.tmdb_id;
-  d.innerHTML = `<div class="grab" aria-hidden="true"></div><div class="qahead">${poster(n.drama)}<div><h2 id="qaT">${esc(n.drama?.title)}</h2><small>${statLabel(n.status || "a_voir")}${avgOf(n) != null ? ` · ma note ${fmt(avgOf(n))}` : ""}</small></div></div>
+  d.innerHTML = `<div class="grab" aria-hidden="true"></div><div class="qahead">${poster(n.drama)}<div><h2 id="qaT">${esc(n.drama?.title)}</h2><small>${statLabel(n.status || "a_voir")}${avgOf(n) != null ? ` · ma moyenne ${fmt(avgOf(n))}` : ""}${num(n.global) ? ` · ♥ ${fmt(n.global)}` : ""}</small></div></div>
     <h3 class="fh">Passer en</h3><div class="fchips">${STAT.filter(([k]) => k !== (n.status || "a_voir")).map(([k, l]) => `<button type="button" class="fchip" data-qst="${k}">${k === "en_cours" && n.status === "vu" ? "Je le revois" : l}</button>`).join("")}</div>
     <button type="button" class="fchip favb" data-qfav aria-pressed="${!!n.extra?.fav}">${n.extra?.fav ? "★ Coup de cœur" : "☆ Ajouter à mes coups de cœur"}</button>
-    <div class="qarow"><button type="button" class="btn" data-qnote>${avgOf(n) != null ? "Changer ma note" : "Noter"}</button><button type="button" class="btn link danger" data-qtrash>Mettre à la corbeille</button></div>`;
+    <div class="qarow"><button type="button" class="btn" data-qnote>${avgOf(n) != null ? "Changer mes notes" : "Noter"}</button><button type="button" class="btn link danger" data-qtrash>Mettre à la corbeille</button></div>`;
   if (!d.open) d.showModal();
 }
 async function trashNote(id) {
@@ -386,7 +386,7 @@ function epRecap(x) {
 }
 function recapHtml(x, withSuggest) {
   const r = epRecap(x); if (!r.list.length) return "";
-  return `<div class="recap"><p class="q">Tes ressentis épisode par épisode</p><div class="eptrail2">${r.list.map(([n, e]) => `<span title="Épisode ${n}"><small>${n}</small>${e}</span>`).join("")}</div><p class="rcount">${EPS.filter(([e]) => r.counts[e]).map(([e, l]) => `${e} ${r.counts[e]}`).join(" · ")}</p>${withSuggest && r.suggest != null ? `<p class="rsug">D'après tes ressentis : <b>${fmt(r.suggest)}</b>${num(F?.global) && F.global === r.suggest ? "" : ` <button type="button" class="btn small gold" data-gnote="${r.suggest}">Prendre cette note</button>`}</p>` : ""}</div>`;
+  return `<div class="recap"><p class="q">Tes ressentis épisode par épisode</p><div class="eptrail2">${r.list.map(([n, e]) => `<span title="Épisode ${n}"><small>${n}</small>${e}</span>`).join("")}</div><p class="rcount">${EPS.filter(([e]) => r.counts[e]).map(([e, l]) => `${e} ${r.counts[e]}`).join(" · ")}</p>${withSuggest && r.suggest != null ? `<p class="rsug">D'après tes ressentis, ta note perso pourrait être <b>${fmt(r.suggest)}</b>${num(F?.global) && F.global === r.suggest ? "" : ` <button type="button" class="btn small gold" data-gnote="${r.suggest}">Prendre cette note</button>`}</p>` : ""}</div>`;
 }
 // Fin d'un visionnage : premier visionnage (date « vu le ») ou revisionnage (ajouté à la liste des revisionnages).
 function finishRow(n) {
@@ -407,7 +407,7 @@ async function nextEp(id) {
 function finishSheet(n, tot) {
   let d = $("finDlg"); if (!d) { d = document.createElement("dialog"); d.id = "finDlg"; d.className = "sheetdlg"; d.setAttribute("aria-labelledby", "finT"); document.body.appendChild(d); }
   const rc = epRecap(n.extra); let note = n.global ?? rc.suggest ?? null;
-  const paint = () => { d.innerHTML = `<div class="grab" aria-hidden="true"></div><div class="fincard">${poster(n.drama)}</div><h2 id="finT">Dernier épisode !</h2><p>Tu as fini <b>${esc(n.drama?.title)}</b>. On le range dans tes «&nbsp;Vus&nbsp;»&nbsp;?</p>${rc.list.length ? `<div class="recap"><p class="q">Tes ressentis</p><div class="eptrail2">${rc.list.map(([k, e]) => `<span><small>${k}</small>${e}</span>`).join("")}</div>${rc.suggest != null ? `<p class="rsug">D'après tes ressentis, on te propose <b>${fmt(rc.suggest)}</b>. Change-la si besoin.</p>` : ""}</div>` : ""}<h3 class="fh c">Ta note d'ensemble</h3><div class="fnotes" role="group" aria-label="Ta note d'ensemble">${[...new Set([5, 6, 7, 7.5, 8, 8.5, 9, 9.5, 10, ...(num(note) ? [note] : [])])].sort((a, b) => a - b).map(v => `<button type="button" data-fn="${v}" aria-pressed="${note === v}">${fmt(v)}</button>`).join("")}</div><p class="hint c">Tu pourras affiner critère par critère dans sa fiche.</p><div class="row center"><button type="button" class="btn gold" data-fin>Ranger dans Vus</button><button type="button" class="btn ghost" data-finlater>Plus tard</button></div>`; };
+  const paint = () => { d.innerHTML = `<div class="grab" aria-hidden="true"></div><div class="fincard">${poster(n.drama)}</div><h2 id="finT">Dernier épisode !</h2><p>Tu as fini <b>${esc(n.drama?.title)}</b>. On le range dans tes «&nbsp;Vus&nbsp;»&nbsp;?</p>${rc.list.length ? `<div class="recap"><p class="q">Tes ressentis</p><div class="eptrail2">${rc.list.map(([k, e]) => `<span><small>${k}</small>${e}</span>`).join("")}</div>${rc.suggest != null ? `<p class="rsug">D'après tes ressentis, on te propose <b>${fmt(rc.suggest)}</b>. Change-la si besoin.</p>` : ""}</div>` : ""}<h3 class="fh c">♥ Ta note perso</h3><div class="fnotes" role="group" aria-label="Ta note d'ensemble">${[...new Set([5, 6, 7, 7.5, 8, 8.5, 9, 9.5, 10, ...(num(note) ? [note] : [])])].sort((a, b) => a - b).map(v => `<button type="button" data-fn="${v}" aria-pressed="${note === v}">${fmt(v)}</button>`).join("")}</div><p class="hint c">Elle ne compte pas dans la moyenne. Pour le classement, note ses critères dans sa fiche.</p><div class="row center"><button type="button" class="btn gold" data-fin>Ranger dans Vus</button><button type="button" class="btn ghost" data-finlater>Plus tard</button></div>`; };
   paint();
   d.onclick = async e => {
     if (e.target === d) { d.close(); return; }
@@ -417,7 +417,7 @@ function finishSheet(n, tot) {
     const row = "fin" in b.dataset ? { ...n, ep: tot, ...finishRow(n), ...(note != null ? { global: note } : {}) } : { ...n, ep: tot };
     try { await act(() => saveNote(row)); } catch { render(); return; }
     if ("fin" in b.dataset) { listSt = "vu"; store.set("dn-liststatus", "vu"); }
-    render(); if ("fin" in b.dataset) toast(`« ${n.drama.title} » est rangé dans tes Vus${note != null ? ` avec ${fmt(note)}` : ""}.`, () => openFiche(n.tmdb_id), "Voir la fiche");
+    render(); if ("fin" in b.dataset) { toast(`« ${n.drama.title} » est rangé dans tes Vus. Note ses critères pour le classement.`, () => openFiche(n.tmdb_id), "Noter les critères"); }
   };
   d.showModal();
 }
@@ -496,15 +496,16 @@ function paintFiche(msg) {
   }
   if (v2()) h += recapHtml(x, st === "vu");
   if (st !== "a_voir") {
-    const g = num(F.global) ? F.global : null, ca = critAvgOnly(F), nCrit = Object.keys(F.crit || {}).filter(k => num(F.crit[k])).length, low = F.low || (g != null && g < 5);
-    h += `<div class="noteb"><p class="q">${st === "vu" ? "Ma note" : "Ma note pour l'instant <small>(facultatif)</small>"}</p><div class="bign" id="fAvg">${g != null ? fmt(g) : "–"}</div>
-      <div class="nchips" role="group" aria-label="Ma note">${NOTES.map(v => `<button type="button" data-gnote="${v}" aria-pressed="${g === v}">${fmt(v)}</button>`).join("")}</div>
+    const g = num(F.global) ? F.global : null, ca = critAvgOnly(F), nCrit = Object.keys(F.crit || {}).filter(k => num(F.crit[k])).length, low = F.low || (g != null && g < 5), open = F.critOpen ?? (st === "vu");
+    h += `<div class="noteb"><p class="q">Ma moyenne</p><div class="bign" id="fAvg">${ca != null ? fmt(ca) : "–"}</div><p class="cavg">${nCrit ? `Calculée sur ${nCrit} critère${nCrit > 1 ? "s" : ""}. C'est elle qui compte dans les classements.` : "Note au moins un critère : c'est la moyenne des critères qui compte dans les classements."}</p>
+      <button type="button" class="crit2" data-critx aria-expanded="${open}"><b>${nCrit ? "Mes critères" : "Noter les critères"}</b><span>${open ? "Replier ▴" : nCrit ? `${nCrit} noté${nCrit > 1 ? "s" : ""} ▾` : "▾"}</span></button>
+      ${open ? `<div class="crits">${activeCrit().map(([k, l]) => { const v = F.crit?.[k]; return `<div class="crow"><span>${esc(l)}${num(v) ? ` <b>${fmt(v)}</b>` : ""}</span><div class="mchips" role="group" aria-label="${esc(l)}">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button type="button" data-cv="${k}:${n}" aria-pressed="${v === n}">${n}</button>`).join("")}</div></div>`; }).join("")}<p class="hint c"><button type="button" class="btn link small" data-guide>Noter pas à pas</button></p></div>` : ""}</div>`;
+    h += `<div class="noteb perso"><p class="q">♥ Ma note perso <small>(facultatif)</small></p><div class="bign sm">${g != null ? fmt(g) : "–"}</div>
+      <div class="nchips" role="group" aria-label="Ma note perso">${NOTES.map(v => `<button type="button" data-gnote="${v}" aria-pressed="${g === v}">${fmt(v)}</button>`).join("")}</div>
       ${low ? `<div class="nchips low">${LOW.map(v => `<button type="button" data-gnote="${v}" aria-pressed="${g === v}">${fmt(v)}</button>`).join("")}</div>` : `<button type="button" class="btn link small" data-low>Moins de 5 ?</button>`}
-      ${nCrit && ca != null ? `<p class="cavg">Moyenne de tes ${nCrit} critère${nCrit > 1 ? "s" : ""} : <b>${fmt(ca)}</b>${g == null ? ` <button type="button" class="btn small ghost" data-gnote="${Math.round(ca * 2) / 2}">La prendre</button>` : ""}</p>` : ""}</div>`;
-    h += `<button type="button" class="crit2" data-critx aria-expanded="${!!F.critOpen}"><b>Noter critère par critère</b><span>${F.critOpen ? "Replier ▴" : nCrit ? `${nCrit} noté${nCrit > 1 ? "s" : ""} ▾` : "▾"}</span></button>`;
-    if (F.critOpen) h += `<div class="crits">${activeCrit().map(([k, l]) => { const v = F.crit?.[k]; return `<div class="crow"><span>${esc(l)}${num(v) ? ` <b>${fmt(v)}</b>` : ""}</span><div class="mchips" role="group" aria-label="${esc(l)}">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button type="button" data-cv="${k}:${n}" aria-pressed="${v === n}">${n}</button>`).join("")}</div></div>`; }).join("")}<p class="hint c">Les critères t'aident à affiner. C'est ta note d'ensemble qui compte. <button type="button" class="btn link small" data-guide>Noter pas à pas</button></p></div>`;
+      <p class="cavg">Ton ressenti, rien que pour toi : elle ne compte ni dans ta moyenne ni dans les classements.</p></div>`;
     h += !salon() ? `<p class="hint">Rejoins un salon pour partager ta note avec tes ami·es.</p>`
-      : `<div class="tog"><div><b>Visible dans mes salons</b><small>${pub ? (same ? "Tes ami·es voient ta note (après avoir retourné la carte en mode pari)." : "Tu as changé ta note depuis : touche « Mettre à jour » pour la partager.") : avgOf(F) == null ? "Donne d'abord une note pour la partager." : "Ta note reste secrète, rien qu'à toi."}</small>${pub && !same ? `<button type="button" class="btn small jade" data-pub>Mettre à jour</button>` : ""}</div><button type="button" class="sw2" role="switch" aria-checked="${!!pub}" aria-label="Visible dans mes salons" data-share ${!pub && avgOf(F) == null ? "disabled" : ""}><i></i></button></div>`;
+      : `<div class="tog"><div><b>Visible dans mes salons</b><small>${pub ? (same ? "Tes ami·es voient ta note (après avoir retourné la carte en mode pari)." : "Tu as changé ta note depuis : touche « Mettre à jour » pour la partager.") : avgOf(F) == null ? "Note au moins un critère pour la partager." : "Ta note reste secrète, rien qu'à toi."}</small>${pub && !same ? `<button type="button" class="btn small jade" data-pub>Mettre à jour</button>` : ""}</div><button type="button" class="sw2" role="switch" aria-checked="${!!pub}" aria-label="Visible dans mes salons" data-share ${!pub && avgOf(F) == null ? "disabled" : ""}><i></i></button></div>`;
   }
   h += `<p class="savest" id="fSave" role="status">${msg || ""}</p>`;
   $("fiche").innerHTML = h;
@@ -562,7 +563,7 @@ $("fiche").addEventListener("click", async e => {
   if (t.hasAttribute("data-fmore")) { F.menu = !F.menu; paintFicheKeep(); return; }
   if (t.dataset.gnote != null && t.dataset.gnote !== "") { const v = Number(t.dataset.gnote); F.global = F.global === v ? null : v; paintFicheKeep(); queueSave(); return; }
   if (t.hasAttribute("data-low")) { F.low = true; paintFicheKeep(); return; }
-  if (t.hasAttribute("data-critx")) { F.critOpen = !F.critOpen; paintFicheKeep(); return; }
+  if (t.hasAttribute("data-critx")) { F.critOpen = !(F.critOpen ?? (F.status === "vu")); paintFicheKeep(); return; }
   if (t.dataset.cv) { const [k, v] = t.dataset.cv.split(":"); setCrit(k, F.crit?.[k] === Number(v) ? null : Number(v)); paintFicheKeep(); queueSave(); return; }
   if (t.hasAttribute("data-share")) { if (myPub().has(F.tmdb_id)) t.dataset.unpub = ""; else t.dataset.pub = ""; }
   if (t.dataset.st) {

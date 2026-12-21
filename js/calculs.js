@@ -126,10 +126,10 @@
   // Tous les critères connus (de base et « en plus ») ; les critères créés par soi commencent par « c_ ».
   const KEYS = ["fem", "masc", "romance", "drame", "humour", "perso2", "alchimie", "action", "longueur", "fin",
     "ost", "mechant", "seconds", "couple2", "scenario", "rythme", "accroche", "suspense", "emotion", "realisation", "decors", "rewatch"];
-  // Note qui compte (même règle que reveal() côté serveur, v5) : la note d'ensemble ; sans elle, la moyenne des critères.
+  // Note qui compte (même règle que reveal() côté serveur, v6) : la moyenne des critères, rien d'autre. La note perso reste à part.
   function critAvg(c, global) {
     const v = Object.entries(c || {}).filter(([k, x]) => num(x) && (KEYS.includes(k) || k.startsWith("c_"))).map(([, x]) => x);
-    return num(global) ? global : v.length ? mean(v) : null;
+    return v.length ? mean(v) : null;   // la note perso (global) ne compte jamais (v6)
   }
   const api = { KEYS, critAvg, num, mean, key2, average, points, accord, combine, commonScore, rankWithTies, badgeKind, normTitle, baseTitle, nearTitle, stripNulls, mergePatch, diffMap };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

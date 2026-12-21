@@ -697,3 +697,33 @@ begin
   return g;
 end $$;
 create or replace function public.dn_version() returns integer language sql immutable set search_path = public as $$ select 5 $$;
+
+
+-- =====================================================================
+-- Version 6 : seule la moyenne des critères compte ; la note d'ensemble devient la « note perso », hors moyenne.
+-- =====================================================================
+create or replace function public.reveal(p_target uuid, p_tmdb integer, p_value numeric) returns public.guesses
+language plpgsql security definer set search_path = public as $$
+declare g public.guesses; r numeric;
+begin
+  if auth.uid() is null then raise exception 'Connexion requise.'; end if;
+  if p_target = auth.uid() or not public.shares_salon(p_target) then raise exception 'Pari invalide.'; end if;
+  select * into g from public.guesses where user_id = auth.uid() and target_id = p_target and tmdb_id = p_tmdb;
+  if g.revealed_at is not null then return g; end if;
+  select public.crit_avg(crit) into r from public.published where user_id = p_target and tmdb_id = p_tmdb;
+  if r is null then raise exception 'Cette note n''est plus en commun (ou n''a pas encore de critère noté).'; end if;
+  if p_value is not null then
+    if p_value < 0 or p_value > 10 then raise exception 'Pari invalide.'; end if;
+    if not exists (select 1 from public.published where user_id = auth.uid() and tmdb_id = p_tmdb) then
+      raise exception 'Mets d''abord tes propres notes en commun pour parier.';
+    end if;
+  end if;
+  insert into public.guesses(user_id, target_id, tmdb_id, value, revealed_at, real, points)
+  values (auth.uid(), p_target, p_tmdb, p_value, now(), round(r, 2),
+          case when p_value is null then 0 else greatest(0, round(10 - abs(p_value - r) * 4))::int end)
+  on conflict (user_id, target_id, tmdb_id) do update
+    set value = excluded.value, revealed_at = excluded.revealed_at, real = excluded.real, points = excluded.points
+  returning * into g;
+  return g;
+end $$;
+create or replace function public.dn_version() returns integer language sql immutable set search_path = public as $$ select 6 $$;

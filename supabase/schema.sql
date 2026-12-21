@@ -506,3 +506,100 @@ revoke all on function public.can_see_pub(uuid, integer), public.published_index
   public.set_bet_mode(uuid, boolean) from public, anon;
 grant execute on function public.can_see_pub(uuid, integer), public.published_index(), public.reveal(uuid, integer, numeric),
   public.set_bet_mode(uuid, boolean), public.dn_version(), public.crit_avg(jsonb) to authenticated;
+
+-- =====================================================================
+-- Version 3 (décembre 2026) : couper le mode pari demande l'accord de toutes les membres ;
+-- tier lists des autres filtrées par le mode pari. Tout ce qui suit peut être recollé sans risque.
+-- =====================================================================
+-- Accords pour couper le mode pari : une ligne par membre qui a dit oui.
+create table if not exists public.bet_votes (
+  salon_id uuid not null references public.salons(id) on delete cascade,
+  user_id  uuid not null references auth.users(id) on delete cascade,
+  voted_at timestamptz not null default now(),
+  primary key (salon_id, user_id)
+);
+alter table public.bet_votes enable row level security;
+drop policy if exists votes_read on public.bet_votes;
+create policy votes_read on public.bet_votes for select to authenticated
+  using (salon_id in (select public.my_salon_ids()));
+-- Aucune écriture directe : tout passe par request_bet_off() et answer_bet_off().
+
+-- Si toutes les membres actuelles ont dit oui, le mode pari est coupé et les votes effacés.
+create or replace function public.bet_off_apply(p_salon uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from public.bet_votes where salon_id = p_salon)
+     and not exists (select 1 from public.members m where m.salon_id = p_salon
+                     and not exists (select 1 from public.bet_votes v where v.salon_id = p_salon and v.user_id = m.user_id)) then
+    update public.salons set bet_mode = false where id = p_salon;
+    delete from public.bet_votes where salon_id = p_salon;
+  end if;
+end $$;
+
+-- Proposer (ou accepter) de couper le mode pari.
+create or replace function public.request_bet_off(p_salon uuid) returns public.salons
+language plpgsql security definer set search_path = public as $$
+declare s public.salons;
+begin
+  if not exists (select 1 from public.members where salon_id = p_salon and user_id = auth.uid()) then raise exception 'Salon introuvable.'; end if;
+  insert into public.bet_votes(salon_id, user_id) values (p_salon, auth.uid()) on conflict do nothing;
+  perform public.bet_off_apply(p_salon);
+  select * into s from public.salons where id = p_salon; return s;
+end $$;
+
+-- Répondre à une proposition : oui = un accord de plus ; non = la proposition est annulée pour tout le monde.
+create or replace function public.answer_bet_off(p_salon uuid, p_yes boolean) returns public.salons
+language plpgsql security definer set search_path = public as $$
+declare s public.salons;
+begin
+  if not exists (select 1 from public.members where salon_id = p_salon and user_id = auth.uid()) then raise exception 'Salon introuvable.'; end if;
+  if p_yes then return public.request_bet_off(p_salon); end if;
+  delete from public.bet_votes where salon_id = p_salon;
+  select * into s from public.salons where id = p_salon; return s;
+end $$;
+
+-- Activer le mode pari : immédiat (il protège tout le monde). Le couper : seulement par accord de toutes.
+create or replace function public.set_bet_mode(p_salon uuid, p_on boolean) returns public.salons
+language plpgsql security definer set search_path = public as $$
+declare s public.salons;
+begin
+  if not exists (select 1 from public.members where salon_id = p_salon and user_id = auth.uid()) then raise exception 'Salon introuvable.'; end if;
+  if not p_on then return public.request_bet_off(p_salon); end if;
+  update public.salons set bet_mode = true where id = p_salon;
+  delete from public.bet_votes where salon_id = p_salon;
+  select * into s from public.salons where id = p_salon; return s;
+end $$;
+
+-- Quand une membre part, son vote part avec elle ; les autres ont peut-être alors toutes dit oui.
+create or replace function public.after_leave_votes() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.bet_votes where salon_id = old.salon_id and user_id = old.user_id;
+  if exists (select 1 from public.salons where id = old.salon_id) then perform public.bet_off_apply(old.salon_id); end if;
+  return old;
+end $$;
+drop trigger if exists members_after_leave_votes on public.members;
+create trigger members_after_leave_votes after delete on public.members
+  for each row execute function public.after_leave_votes();
+-- Une nouvelle membre arrive : la proposition en cours doit aussi recueillir son accord (rien à faire, elle n'a pas voté).
+
+-- Tier lists montrées aux salons : celle des autres ne montre que les dramas dont tu peux voir la note
+-- (carte retournée, ou mode pari coupé dans un salon commun).
+drop policy if exists tiers_read on public.shared_tiers;
+create policy tiers_read on public.shared_tiers for select to authenticated using (user_id = auth.uid());
+create or replace function public.visible_tiers() returns table (user_id uuid, tiers jsonb, updated_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select t.user_id,
+         case when t.user_id = auth.uid() then t.tiers
+              else coalesce((select jsonb_object_agg(e.key, e.value) from jsonb_each(t.tiers) e
+                             where e.key ~ '^[0-9]+$' and public.can_see_pub(t.user_id, e.key::int)), '{}'::jsonb) end,
+         t.updated_at
+  from public.shared_tiers t
+  where t.user_id = auth.uid() or public.shares_salon(t.user_id)
+$$;
+
+create or replace function public.dn_version() returns integer language sql immutable as $$ select 3 $$;
+revoke all on function public.bet_off_apply(uuid) from public, anon, authenticated;
+revoke all on function public.request_bet_off(uuid), public.answer_bet_off(uuid, boolean), public.visible_tiers() from public, anon;
+grant execute on function public.request_bet_off(uuid), public.answer_bet_off(uuid, boolean), public.visible_tiers(),
+  public.set_bet_mode(uuid, boolean), public.dn_version() to authenticated;

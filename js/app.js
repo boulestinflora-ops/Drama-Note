@@ -23,7 +23,7 @@ const critLabel = k => [...BASE, ...EXTRA, ...customCrit()].find(x => x[0] === k
 
 // ---------- état ----------
 const S = { user: null, profile: null, meta: { extras: [] }, notes: new Map(), salons: [], names: new Map(), published: [], guesses: [], index: [], sharedTiers: [], version: 1, loaded: false };
-const v2 = () => S.version >= 2;
+const v2 = () => S.version >= 2, v3 = () => S.version >= 3;
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
 const salon = () => S.salons.find(s => s.id === store.get("dn-salon")) || S.salons[0] || null;
 const memberIds = s => (s?.members || []).map(m => m.user_id);
@@ -77,7 +77,7 @@ async function loadAll() {
   S.guesses = (d.guesses || []).map(g => ({ ...g, value: g.value == null ? null : Number(g.value), real: g.real == null ? null : Number(g.real) }));
   S.version = d.version || 1;
   S.index = d.index || S.published.map(p => ({ user_id: p.user_id, tmdb_id: p.tmdb_id, drama: p.drama, published_at: p.published_at }));
-  S.sharedTiers = d.sharedTiers || [];
+  S.sharedTiers = d.sharedTiers || []; S.votes = d.votes || [];
   for (const n of S.notes.values()) n.extra = n.extra || {};
   S.loaded = true;
   window.dispatchEvent(new Event("dn-loaded"));
@@ -108,6 +108,8 @@ function render() {
   for (const x of VIEWS) $("v-" + x).hidden = x !== v;
   document.querySelectorAll(".tabs a").forEach(a => { if (a.dataset.tab === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   const s = salon(); $("salonPick").hidden = !s; $("salonPick").textContent = s ? s.name : "";
+  const pv = pendingVotes(); document.querySelector('.tabs a[data-tab="ensemble"]')?.classList.toggle("dot", pv.length > 0);
+  for (const x of pv) { const k = "dn-votetoast-" + x.id + "-" + votesOf(x).length; if (!sessionStorage.getItem(k)) { try { sessionStorage.setItem(k, "1"); } catch {} setTimeout(() => toast(`« ${x.name} » : proposition de couper le mode pari. Ta réponse ?`, () => { store.set("dn-salon", x.id); location.hash = "ensemble"; render(); }, "Répondre"), 600); break; } }
   ({ classement: renderRank, liste: renderList, ensemble: renderDuo, stats: renderStats, plus: renderPlus })[v]();
 }
 window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });
@@ -458,7 +460,7 @@ const BADGES = [
   ["soude", "Duo soudé", "Accord moyen d'au moins 85 % sur 10 dramas", D => { const m = D.acc.length ? C.mean(D.acc.map(x => x.a)) : 0; return [D.acc.length >= 10 && m >= 85 ? 1 : 0, 1, D.acc.length < 10 ? `${D.acc.length}/10 dramas` : `accord ${Math.round(m)} %`]; }],
   ["thrill", "Frissons à deux", "10 thrillers ou policiers mis en commun toutes les deux", D => [D.both.filter(id => isGenre(id, "crime", "mystère", "thriller")).length, 10]],
   ["explo", "Exploratrices", "Des dramas en commun dans 8 genres différents", D => [new Set(D.both.flatMap(id => genresOf(dramaOf(id)))).size, 8]],
-  ["onde", "Même longueur d'onde", "3 dramas au même rang dans vos deux tier lists", D => { const a = S.meta?.tiers || {}, b = S.sharedTiers.find(t => t.user_id === D.p)?.tiers || {}; return [Object.keys(a).filter(id => a[id] && a[id] === b[id]).length, 3]; }],
+  ["onde", "Même longueur d'onde", "3 dramas au même rang dans vos deux tier lists", D => { const a = S.meta?.tiers || {}, b = S.sharedTiers.find(t => t.user_id === D.p)?.tiers || {}; return [Object.keys(a).filter(id => a[id] && a[id] === b[id] && canSee({ user_id: D.p, tmdb_id: Number(id) })).length, 3]; }],
   ["revu", "Encore une fois", "Revoir un drama jusqu'au bout", () => [liveNotes().filter(n => (n.extra?.rewatches || []).length).length, 1]],
 ];
 function badgeState(D) { return BADGES.map(([k, name, desc, f]) => { const [n, goal, txt] = f(D); return { k, name, desc, n: Math.min(n, goal), goal, txt, won: n >= goal }; }); }
@@ -476,6 +478,20 @@ function badgePanel(D) {
   return `<details class="card badges"${won ? "" : " open"}><summary><b>Badges du duo</b> <span class="hint">${won} sur ${st.length}</span></summary><div class="bdg">${st.map(b => `<div class="bd ${b.won ? "won" : ""}"><i aria-hidden="true">${b.won ? "★" : "☆"}</i><b>${esc(b.name)}</b><small>${esc(b.desc)}</small>${b.won ? `<em>${have[b.k] ? `Gagné le ${new Date(have[b.k]).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}` : "Gagné"}</em>` : `<span class="bp" aria-hidden="true"><span style="width:${Math.round(b.n / b.goal * 100)}%"></span></span><em>${esc(b.txt || `${b.n}/${b.goal}`)}</em>`}</div>`).join("")}</div></details>`;
 }
 
+// Mode pari d'un salon : état, proposition en cours de le couper (il faut l'accord de toutes les membres), boutons.
+const votesOf = s => (S.votes || []).filter(v => v.salon_id === s.id);
+function betBox(s) {
+  const on = s.bet_mode !== false, vs = votesOf(s), mine = vs.some(v => v.user_id === S.user.id), mem = memberIds(s);
+  let h = `<div class="betmode ${on ? "on" : ""}"><span>${on ? `🃏 <b>Mode pari activé</b> dans « ${esc(s.name)} » : les notes des autres restent cachées jusqu'à ce que tu retournes la carte.` : `👀 <b>Mode pari coupé</b> dans « ${esc(s.name)} » : les notes mises en commun se voient tout de suite.`}</span>`;
+  if (!v2()) return h + `</div>`;
+  if (!on) return h + `<button type="button" class="btn link" data-betmode="${s.id}" data-on="1">Activer</button></div>`;
+  if (!vs.length) return h + `<button type="button" class="btn link" data-betmode="${s.id}" data-on="0">${v3() && mem.length > 1 ? "Proposer de le couper" : "Couper"}</button></div>`;
+  const yes = vs.map(v => nameOf(v.user_id)).join(", "), wait = mem.filter(u => !vs.some(v => v.user_id === u)).map(nameOf).join(", ");
+  h += `</div><div class="betvote" role="status"><p><b>${esc(yes)}</b> ${vs.length > 1 ? "proposent" : "propose"} de couper le mode pari. Il sera coupé quand tout le monde aura accepté${wait ? ` (en attente : ${esc(wait)})` : ""}.</p>`;
+  return h + (mine ? `<button type="button" class="btn link" data-betno="${s.id}">Retirer ma proposition</button></div>` : `<div class="row"><button type="button" class="btn small jade" data-betyes="${s.id}">J'accepte</button><button type="button" class="btn small ghost" data-betno="${s.id}">Je refuse</button></div></div>`);
+}
+// Propositions qui attendent ma réponse (pour la pastille sur l'onglet Ensemble et le message à l'ouverture).
+const pendingVotes = () => S.salons.filter(s => votesOf(s).length && !votesOf(s).some(v => v.user_id === S.user.id));
 function renderDuo() {
   const s = salon(), el = $("v-ensemble");
   if (!s) { el.innerHTML = `<h2 class="vt">Ensemble</h2><div class="empty"><h3>Le jeu se joue à deux</h3><p>Crée un salon et envoie le lien à une amie, ou rejoins le sien avec son code.</p><button class="btn" data-go="plus">Créer ou rejoindre un salon</button></div>`; return; }
@@ -486,7 +502,8 @@ function renderDuo() {
   const revealed = id => guessOf(S.user.id, p, id)?.revealed_at;
   let h = `<h2 class="vt">Ensemble</h2>`;
   if (others.length > 1) h += `<div class="people" role="group" aria-label="Jouer avec">${others.map(u => `<button type="button" class="chip" data-partner="${u}" aria-pressed="${u === p}">${esc(dispName(u))}</button>`).join("")}</div>`;
-  h += `<div class="betmode ${D.betOn ? "on" : ""}"><span>${D.betOn ? "🃏 Mode pari activé : les notes de " + esc(name) + " restent cachées jusqu'à ce que tu retournes la carte." : "👀 Mode pari coupé : vos notes mises en commun se voient tout de suite."}</span>${v2() ? `<button type="button" class="btn link" data-betmode="${s.id}" data-on="${D.betOn ? 0 : 1}">${D.betOn ? "Couper" : "Activer"}</button>` : ""}</div>`;
+  h += betBox(s);
+  if (!D.betOn && s.bet_mode !== false) h += `<p class="hint">Vos notes se voient quand même directement : vous partagez aussi un salon où le mode pari est coupé.</p>`;
   if (D.na + D.nb || D.betOn) {
     h += `<div class="duo"><div class="${D.a >= D.b ? "lead" : ""}"><span>Toi</span><b>${D.a}</b><small>${D.na} pari${D.na > 1 ? "s" : ""}${D.exA ? ` · ${D.exA} pile juste` : ""}</small></div><i>–</i><div class="${D.b >= D.a ? "lead" : ""}"><span>${esc(name)}</span><b>${D.b}</b><small>${D.nb} pari${D.nb > 1 ? "s" : ""}${D.exB ? ` · ${D.exB} pile juste` : ""}</small></div></div>`;
     const accs = D.acc.map(x => x.a);
@@ -590,7 +607,7 @@ function statsNumbers() {
 // Tier list : touche un drama, puis le rang (S à D).
 function tierView() {
   if (!v2()) return `<div class="card"><h3>Tier list</h3>${NEED_V2}</div>`;
-  const p = partner(), herT = p ? S.sharedTiers.find(t => t.user_id === p)?.tiers : null, mine = S.meta?.tiers || {}, shared = S.sharedTiers.some(t => t.user_id === S.user.id);
+  const p = partner(), herRaw = p ? S.sharedTiers.find(t => t.user_id === p)?.tiers : null, herT = herRaw ? Object.fromEntries(Object.entries(herRaw).filter(([id]) => canSee({ user_id: p, tmdb_id: Number(id) }))) : null, mine = Object.fromEntries(Object.entries(S.meta?.tiers || {}).filter(([id]) => { const n = S.notes.get(Number(id)); return n && !n.extra?.trashed_at; })), shared = S.sharedTiers.some(t => t.user_id === S.user.id);
   const who = herT && tierWho === "elle" ? "elle" : "moi", T = who === "elle" ? herT : mine, edit = who === "moi";
   const pool = liveNotes().filter(n => n.status === "vu" || avgOf(n) != null);
   const dr = id => dramaOf(Number(id)) || S.index.find(x => x.tmdb_id === Number(id))?.drama;
@@ -698,7 +715,7 @@ function renderPlus() {
   const ex = S.meta?.extras || [], trash = [...S.notes.values()].filter(n => n.extra?.trashed_at).sort((a, b) => String(b.extra.trashed_at).localeCompare(String(a.extra.trashed_at)));
   let h = `<h2 class="vt">Plus</h2><div class="plus">`;
   h += `<div class="card"><h3>Mes salons</h3>${S.salons.map(s => `<div class="salon"><div class="row" style="justify-content:space-between"><b>${esc(s.name)}</b>${s.id === salon()?.id ? `<span class="tag">Affiché</span>` : `<button type="button" class="btn link" data-usesalon="${s.id}">Afficher</button>`}</div><div class="hint">${memberIds(s).map(u => esc(nameOf(u))).join(", ")}</div>`
-    + `<div class="row bm"><span>🃏 Mode pari : <b>${s.bet_mode === false ? "coupé" : "activé"}</b></span>${v2() ? `<button type="button" class="btn link" data-betmode="${s.id}" data-on="${s.bet_mode === false ? 1 : 0}">${s.bet_mode === false ? "Activer" : "Couper"}</button>` : ""}</div><p class="hint">${s.bet_mode === false ? "Les notes mises en commun se voient tout de suite." : "Les notes des autres restent cachées jusqu'à ce que tu retournes la carte, avec ou sans pari."}</p>`
+    + betBox(s)
     + `<div class="row"><span class="code" aria-label="Code d'invitation">${esc(s.invite_code)}</span><button type="button" class="btn small gold" data-invite="${s.id}">Inviter</button>${s.owner_id === S.user.id ? `<button type="button" class="btn small ghost" data-renew="${s.id}">Nouveau code</button><button type="button" class="btn small ghost" data-rename="${s.id}">Renommer</button>` : ""}<button type="button" class="btn link" data-leave="${s.id}">Quitter</button></div></div>`).join("") || `<p class="hint">Aucun salon pour l'instant. Tu peux très bien noter seule : les salons servent seulement à comparer avec des amies.</p>`}
     <form class="field" id="createF"><label for="cName">Créer un salon</label><div class="row"><input id="cName" maxlength="40" placeholder="Ex. : Les accros du lundi" style="flex:1"><button class="btn small">Créer</button></div></form>
     <form class="field" id="joinF"><label for="jCode">Rejoindre avec un code</label><div class="row"><input id="jCode" maxlength="12" placeholder="Ex. : K7PQ2MX" autocapitalize="characters" style="flex:1;text-transform:uppercase"><button class="btn small">Rejoindre</button></div></form></div>`;
@@ -708,6 +725,7 @@ function renderPlus() {
     + (v2() ? (cust.length < 6 ? `<form class="field" id="critF"><label for="critN">Créer ton propre critère</label><div class="row"><input id="critN" maxlength="24" placeholder="Ex. : Bromance" style="flex:1"><button class="btn small">Créer</button></div><input id="critD" maxlength="80" placeholder="En une phrase, ce que tu notes (facultatif)" class="search" style="margin-top:6px"></form>` : `<p class="hint">Tu as déjà 6 critères à toi.</p>`) : NEED_V2) + `</div>`;
   h += `<div class="card"><h3>Ma clé de récupération</h3><p class="hint">C'est elle qui permet de retrouver ton compte sur un autre appareil. Perdue ? Crée-en une nouvelle : l'ancienne ne marchera plus.</p><button type="button" class="btn small gold" data-newkey>Créer une nouvelle clé</button></div>`;
   h += `<div class="card"><h3>Mes données</h3><p class="hint">Tes notes t'appartiennent : télécharge-les quand tu veux (JSON pour les restaurer, CSV pour un tableur).</p><div class="row"><button type="button" class="btn small ghost" data-export>Sauvegarde (JSON)</button><button type="button" class="btn small ghost" data-csv>Tableau (CSV)</button><button type="button" class="btn small ghost" data-restore>Restaurer une sauvegarde</button></div><input type="file" id="restoreF" accept=".json,application/json" hidden></div>`;
+  h += `<div class="card"><h3>Importer des dramas</h3><p class="hint">Depuis la version d'Audrey (sa sauvegarde JSON), un tableau CSV (avec une colonne « Titre ») ou une simple liste de titres, un par ligne. Tu vérifies chaque drama retrouvé avant l'import.</p><button type="button" class="btn small gold" data-import>Choisir un fichier</button><input type="file" id="importF" accept=".json,.csv,.txt,application/json,text/csv,text/plain" hidden></div>`;
   if (v2()) h += `<div class="card"><h3>Corbeille${trash.length ? ` · ${trash.length}` : ""}</h3>${trash.length ? `<ul class="list">${trash.map(n => `<li><div class="item norank">${poster(n.drama)}<span><span class="t">${esc(n.drama?.title)}</span><span class="s">Mis à la corbeille le ${new Date(n.extra.trashed_at).toLocaleDateString("fr-FR")}</span></span><span class="row" style="gap:4px"><button type="button" class="btn small ghost" data-untrash="${n.tmdb_id}">Restaurer</button><button type="button" class="btn link small" data-purge="${n.tmdb_id}">Supprimer</button></span></div></li>`).join("")}</ul>` : `<p class="hint">Vide. Un drama retiré de ta liste y reste jusqu'à ce que tu le supprimes pour de bon.</p>`}</div>`;
   h += `<div class="card"><h3>Mon compte</h3><div class="row"><button type="button" class="btn small ghost" data-logout>Quitter ce compte sur cet appareil</button></div><div class="row" style="margin-top:10px"><button type="button" class="btn link" data-delacc>Supprimer mon compte</button></div></div>`;
   h += `<div class="card"><h3>À propos</h3><p><a href="#accueil">Voir la page d'accueil</a></p><div class="tmdb"><img src="/icons/tmdb.svg" alt="TMDB" data-tmdblogo><p class="hint">This product uses the TMDB API but is not endorsed or certified by TMDB. Titres, affiches, épisodes et plateformes viennent de The Movie Database.</p></div><p class="hint"><a href="/confidentialite.html">Confidentialité</a> · <a href="/mentions-legales.html">Mentions légales</a></p></div></div>`;
@@ -781,9 +799,109 @@ async function restoreFile(file) {
 }
 document.addEventListener("change", e => { if (e.target.id === "restoreF" && e.target.files?.[0]) { restoreFile(e.target.files[0]); e.target.value = ""; } });
 
+// ---------- Importer des dramas ----------
+// Accepte : la sauvegarde de la version d'Audrey (JSON), une sauvegarde Drama notes (JSON), un tableau CSV
+// (une colonne « Titre », et si possible Statut, Vu le, notes…) ou une simple liste de titres (un par ligne).
+// Chaque titre est retrouvé sur TMDB ; on montre les correspondances avant d'enregistrer quoi que ce soit.
+const STAT_BY_LABEL = Object.fromEntries(STAT.map(([k, l]) => [foldT(l), k]));
+const numFr = v => { const x = Number(String(v ?? "").replace(",", ".").trim()); return String(v ?? "").trim() !== "" && isFinite(x) && x >= 0 && x <= 10 ? Math.round(x * 2) / 2 : null; };
+const isoOf = v => { if (v == null || v === "") return null; if (typeof v === "number") return new Date(v).toISOString(); const m = String(v).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); const d = m ? new Date(+m[3], +m[2] - 1, +m[1], 12) : new Date(v); return isNaN(d) ? null : d.toISOString(); };
+function parseCsv(text) {
+  const t = text.replace(/^\ufeff/, ""), sep = (t.split("\n")[0].match(/;/g) || []).length >= (t.split("\n")[0].match(/,/g) || []).length ? ";" : ",";
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"' && t[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; }
+    else if (c === '"') q = true; else if (c === sep) { row.push(cell); cell = ""; } else if (c === "\n" || c === "\r") { if (c === "\r" && t[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; } else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim()));
+}
+// Transforme le fichier en éléments { title, year?, row (note à enregistrer, sans drama), custom? }.
+function importItems(name, text) {
+  let data = null; try { data = JSON.parse(text); } catch {}
+  const critKeys = new Map([...BASE, ...EXTRA, ...customCrit()].map(([k, l]) => [foldT(l), k]));
+  if (data && data.dramas && data.mesNotes) {   // version d'Audrey
+    const custom = (data.criteres?.personnalises || []).map(c => ({ old: c.k, k: c.k?.startsWith("c_") ? c.k : "c_" + String(c.k || "").replace(/[^a-z0-9]/gi, "").slice(0, 10), l: c.l, d: c.d }));
+    const ck = new Map(custom.map(c => [c.old, c.k]));
+    const items = Object.entries(data.mesNotes).filter(([id]) => data.dramas[id]?.title).map(([id, m]) => {
+      const d = data.dramas[id], crit = {}; m = m || {};
+      for (const [k, v] of Object.entries(m.c || {})) { const kk = C.KEYS.includes(k) ? k : ck.get(k); if (kk && num(v)) crit[kk] = v; }
+      const extra = {}; if (Array.isArray(m.rewatches) && m.rewatches.length) extra.rewatches = m.rewatches.filter(r => r?.at).map(r => isoOf(r.at)); if (m.droppedAt) extra.abandon_at = isoOf(m.droppedAt);
+      return { title: d.title, year: d.year || null, row: { crit, global: num(m.global) ? m.global : null, status: STAT.some(s => s[0] === m.status) ? m.status : "a_voir", ep: num(m.ep) ? m.ep : null, seen_at: isoOf(m.seenAt), extra } };
+    });
+    return { kind: "la version d'Audrey", items, custom };
+  }
+  if (data && Array.isArray(data.notes)) return { kind: "une sauvegarde Drama notes", backup: data, items: [] };
+  const rows = /\.(csv|tsv)$/i.test(name) || /[;,]/.test(text.split("\n")[0]) ? parseCsv(text) : null;
+  if (rows && rows.length > 1 && rows[0].some(h => /^titre$|^title$/i.test(h.trim()))) {
+    const head = rows[0].map(h => foldT(h.trim())), col = n => head.findIndex(h => h === n);
+    const iT = Math.max(col("titre"), col("title")), iY = Math.max(col("annee"), col("year")), iS = Math.max(col("statut"), col("status")), iE = Math.max(col("episode"), col("episode en cours")), iV = Math.max(col("vu le"), col("date de fin")), iG = Math.max(col("note d'ensemble"), col("ma note globale"), col("note"));
+    const items = rows.slice(1).filter(r => (r[iT] || "").trim()).map(r => {
+      const crit = {}; head.forEach((h, i) => { const k = critKeys.get(h); const v = numFr(r[i]); if (k && v != null) crit[k] = v; });
+      const st = STAT_BY_LABEL[foldT((r[iS] || "").trim())] || ((r[iV] || "").trim() ? "vu" : "a_voir");
+      return { title: r[iT].trim(), year: Number(r[iY]) || null, row: { crit, global: iG >= 0 ? numFr(r[iG]) : null, status: st, ep: iE >= 0 && Number(r[iE]) ? Number(r[iE]) : null, seen_at: iV >= 0 ? isoOf((r[iV] || "").trim()) : null, extra: {} } };
+    });
+    return { kind: "un tableau", items };
+  }
+  const titles = text.split(/\r?\n/).map(l => l.replace(/^[-*•\d.)\s]+/, "").trim()).filter(l => l && l.length <= 120);
+  return { kind: "une liste de titres", items: [...new Set(titles)].map(title => ({ title, row: { crit: {}, global: null, status: "a_voir", ep: null, seen_at: null, extra: {} } })) };
+}
+let IMP = null;
+function impDlg() {
+  let d = $("impDlg");
+  if (!d) { d = document.createElement("dialog"); d.id = "impDlg"; d.setAttribute("aria-labelledby", "impT"); document.body.appendChild(d); d.addEventListener("click", impClick); d.addEventListener("change", e => { const i = e.target.dataset?.imp; if (i != null && IMP) IMP.items[i].on = e.target.checked, paintImp(); }); d.addEventListener("cancel", () => { if (IMP) IMP.stop = true; }); }
+  return d;
+}
+function paintImp() {
+  const d = impDlg(), it = IMP.items, found = it.filter(x => x.match), on = it.filter(x => x.on).length, todo = it.filter(x => x.match === undefined).length;
+  d.innerHTML = `<div class="row" style="justify-content:space-between"><h2 id="impT">Importer des dramas</h2><button type="button" class="x" data-impclose aria-label="Fermer">✕</button></div>
+    <p class="hint">Fichier lu : ${esc(IMP.kind)} · ${it.length} drama${it.length > 1 ? "s" : ""}. ${todo ? `Recherche sur TMDB… (${it.length - todo}/${it.length})` : `${found.length} retrouvé${found.length > 1 ? "s" : ""} sur TMDB. Vérifie les correspondances, décoche celles qui sont fausses.`}</p>
+    <ul class="implist">${it.map((x, i) => x.match ? `<li><input type="checkbox" data-imp="${i}" ${x.on ? "checked" : ""} ${x.have ? "disabled" : ""} aria-label="Importer ${esc(x.title)}">${poster(x.match)}<span><b>${esc(x.match.title)}</b> <small>${[x.match.year, x.match.country].filter(Boolean).join(" · ")}${foldT(x.match.title) !== foldT(x.title) ? ` · ton titre : « ${esc(x.title)} »` : ""}${x.have ? " · déjà dans ta liste" : ""}${x.row.status !== "a_voir" ? ` · ${statLabel(x.row.status)}` : ""}${avgOf(x.row) != null ? ` · note ${fmt(avgOf(x.row))}` : ""}</small></span></li>` : x.match === null ? `<li class="none"><span aria-hidden="true">—</span><span>« ${esc(x.title)} » <small>pas trouvé sur TMDB : ajoute-le à la main avec un autre titre</small></span></li>` : `<li class="none"><span aria-hidden="true">…</span><span>${esc(x.title)}</span></li>`).join("")}</ul>
+    <p class="hint" id="impMsg" role="status">${IMP.msg || ""}</p>
+    <div class="row end"><button type="button" class="btn ghost" data-impclose>Annuler</button><button type="button" class="btn" data-impgo ${todo || !on || IMP.busy ? "disabled" : ""}>Importer ${on} drama${on > 1 ? "s" : ""}</button></div>`;
+}
+async function startImport(file) {
+  const text = await file.text(), r = importItems(file.name, text);
+  if (r.backup) return restoreFile(file);
+  if (!r.items.length) { toast("Aucun drama trouvé dans ce fichier."); return; }
+  if (r.items.length > 300) r.items = r.items.slice(0, 300);
+  IMP = { kind: r.kind, custom: r.custom || [], items: r.items.map(x => ({ ...x, match: undefined, on: false })), stop: false };
+  paintImp(); impDlg().showModal();
+  let next = 0;
+  const work = async () => {
+    while (next < IMP.items.length && !IMP.stop) {
+      const x = IMP.items[next++];
+      try { const { results } = await API.tmdbSearch(x.title); const pick = (x.year && results.find(m => m.year === x.year)) || results[0]; x.match = pick || null; }
+      catch { x.match = null; }
+      if (x.match) { x.have = S.notes.has(x.match.id) && !S.notes.get(x.match.id).extra?.trashed_at; x.on = !x.have; }
+      if (!IMP.stop) paintImp();
+    }
+  };
+  await Promise.all([work(), work(), work()]);
+}
+async function impClick(e) {
+  const t = e.target.closest("[data-impclose],[data-impgo]"); if (!t) return;
+  if ("impclose" in t.dataset) { IMP.stop = true; impDlg().close(); return; }
+  const pick = IMP.items.filter(x => x.on && x.match), seen = new Set(); IMP.busy = true; IMP.msg = "Récupération des épisodes et des plateformes…"; paintImp();
+  const rows = [];
+  for (const x of pick) {
+    if (seen.has(x.match.id)) continue; seen.add(x.match.id);
+    let d = x.match; try { d = await API.tmdbDetails(x.match.id); } catch {}
+    rows.push(clean({ tmdb_id: x.match.id, drama: { title: d.title, original: d.original, year: d.year, poster: d.poster, episodes: d.episodes, genres: d.genres || [], platforms: d.platforms || [], country: d.country, fetched_at: Date.now() }, ...x.row }));
+    IMP.msg = `Préparation : ${rows.length}/${pick.length}`; $("impMsg").textContent = IMP.msg;
+  }
+  try {
+    if (v2() && IMP.custom.length) { const have = new Set((S.meta.custom || []).map(c => c.k)), add = IMP.custom.filter(c => !have.has(c.k)).map(({ k, l, d }) => ({ k, l, d })); if (add.length) await API.saveMeta({ custom: [...(S.meta.custom || []), ...add].slice(0, 6), extras: [...new Set([...(S.meta.extras || []), ...add.map(c => c.k)])] }); }
+    await act(() => API.importNotes(rows), "Import impossible");
+    impDlg().close(); IMP = null; await loadAll(); render(); toast(`${rows.length} drama${rows.length > 1 ? "s" : ""} importé${rows.length > 1 ? "s" : ""}.`);
+  } catch { IMP.busy = false; IMP.msg = ""; paintImp(); }
+}
+document.addEventListener("change", e => { if (e.target.id === "importF" && e.target.files?.[0]) { startImport(e.target.files[0]); e.target.value = ""; } });
+
 // ---------- clics globaux ----------
 document.addEventListener("click", async e => {
-  const t = e.target.closest("[data-open],[data-add],[data-go],[data-ep1],[data-rank],[data-partner],[data-reveal],[data-peek],[data-betmode],[data-invite],[data-renew],[data-rename],[data-leave],[data-usesalon],[data-export],[data-csv],[data-restore],[data-untrash],[data-purge],[data-cdel],[data-logout],[data-delacc],[data-newkey],[data-keyok],[data-close]");
+  const t = e.target.closest("[data-open],[data-add],[data-go],[data-ep1],[data-rank],[data-partner],[data-reveal],[data-peek],[data-betmode],[data-betyes],[data-betno],[data-oyclose],[data-invite],[data-renew],[data-rename],[data-leave],[data-usesalon],[data-export],[data-csv],[data-restore],[data-import],[data-untrash],[data-purge],[data-cdel],[data-logout],[data-delacc],[data-newkey],[data-keyok],[data-close]");
   if (!t) return;
   const ds = t.dataset;
   if (ds.ep1) { e.stopPropagation(); nextEp(Number(ds.ep1)); return; }
@@ -795,7 +913,12 @@ document.addEventListener("click", async e => {
   if (ds.partner) { store.set("dn-partner-" + salon().id, ds.partner); return renderDuo(); }
   if (ds.reveal) return doReveal(Number(ds.reveal), Number($("bet-" + ds.reveal).value), t);
   if (ds.peek) { if (!(await ask("Voir sa note sans parier ?", "Tu ne gagneras pas de points sur ce drama, et tu ne pourras plus parier dessus.", "Voir sa note"))) return; return doReveal(Number(ds.peek), null, t); }
-  if (ds.betmode) { const on = ds.on === "1"; if (!on && !(await ask("Couper le mode pari ?", "Dans ce salon, toutes les notes mises en commun deviendront visibles tout de suite, pour tout le monde. Tu pourras le réactiver.", "Couper"))) return; try { await act(() => API.setBetMode(ds.betmode, on)); await loadAll(); render(); toast(on ? "Mode pari activé." : "Mode pari coupé : les notes se voient directement."); } catch {} return; }
+  if (ds.betmode) {
+    const on = ds.on === "1", sl = S.salons.find(x => x.id === ds.betmode), alone = memberIds(sl).length < 2;
+    if (!on && !(await ask(v3() && !alone ? "Proposer de couper le mode pari ?" : "Couper le mode pari ?", v3() && !alone ? `Les autres membres de « ${sl.name} » verront ta proposition. Le mode pari ne sera coupé que lorsque tout le monde aura accepté ; alors toutes les notes mises en commun deviendront visibles.` : "Toutes les notes mises en commun deviendront visibles tout de suite. Tu pourras le réactiver.", v3() && !alone ? "Proposer" : "Couper"))) return;
+    try { await act(() => API.setBetMode(ds.betmode, on)); await loadAll(); render(); const now = S.salons.find(x => x.id === ds.betmode); toast(on ? "Mode pari activé." : now?.bet_mode === false ? "Mode pari coupé : les notes se voient directement." : "Proposition envoyée : elle apparaît chez les autres membres."); } catch {} return; }
+  if ("oyclose" in ds) { store.set("dn-oy", new Date().toDateString()); return render(); }
+  if (ds.betyes || ds.betno) { const id = ds.betyes || ds.betno; try { await act(() => API.answerBetOff(id, !!ds.betyes)); await loadAll(); render(); const now = S.salons.find(x => x.id === id); toast(ds.betno ? "Proposition retirée : le mode pari reste activé." : now?.bet_mode === false ? "Tout le monde a accepté : le mode pari est coupé." : "Accord enregistré. On attend les autres membres."); } catch {} return; }
   if (ds.invite) return invite(ds.invite);
   if (ds.usesalon) { store.set("dn-salon", ds.usesalon); return render(); }
   if (ds.renew) { if (!(await ask("Changer le code ?", "L'ancien code et l'ancien lien ne marcheront plus. Les membres actuelles restent.", "Changer"))) return; try { await act(() => API.renewCode(ds.renew)); await loadAll(); render(); toast("Nouveau code créé."); } catch {} return; }
@@ -804,8 +927,9 @@ document.addEventListener("click", async e => {
   if ("export" in ds) return exportData();
   if ("csv" in ds) return exportCsv();
   if ("restore" in ds) return $("restoreF").click();
+  if ("import" in ds) return $("importF").click();
   if (ds.untrash) { await restoreTrash(Number(ds.untrash)); return renderPlus(); }
-  if (ds.purge) { const id = Number(ds.purge), n = S.notes.get(id); if (!(await ask("Supprimer pour de bon ?", `« ${n?.drama?.title} » et ses notes seront effacés définitivement.`, "Supprimer"))) return; try { await act(() => API.deleteNote(id), "Suppression impossible"); S.notes.delete(id); dropPub(id); renderPlus(); toast("Supprimé."); } catch {} return; }
+  if (ds.purge) { const id = Number(ds.purge), n = S.notes.get(id); if (!(await ask("Supprimer pour de bon ?", `« ${n?.drama?.title} » et ses notes seront effacés définitivement.`, "Supprimer"))) return; try { await act(() => API.deleteNote(id), "Suppression impossible"); S.notes.delete(id); dropPub(id); if (S.meta?.tiers?.[id]) { const tiers = { ...S.meta.tiers }; delete tiers[id]; S.meta = { ...S.meta, tiers }; API.saveMeta({ tiers }).catch(() => {}); } renderPlus(); toast("Supprimé."); } catch {} return; }
   if (ds.cdel) { e.preventDefault(); const c = customCrit().find(x => x[0] === ds.cdel); if (!(await ask(`Supprimer « ${c?.[1]} » ?`, "Le critère disparaît de tes fiches. Les notes déjà données dessus restent dans tes moyennes.", "Supprimer"))) return;
     try { const custom = (S.meta.custom || []).filter(x => x.k !== ds.cdel), extras = (S.meta.extras || []).filter(x => x !== ds.cdel); S.meta = await act(() => API.saveMeta({ custom, extras })); renderPlus(); } catch {} return; }
   if ("logout" in ds) {

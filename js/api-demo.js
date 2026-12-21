@@ -94,7 +94,7 @@
         published: S.published.filter(p => canSee(u, p)),
         guesses: S.guesses.filter(g => g.user_id === u || g.target_id === u),
         index: S.published.filter(p => shares(u, p.user_id)).map(p => ({ user_id: p.user_id, tmdb_id: p.tmdb_id, drama: p.drama, published_at: p.published_at })),
-        sharedTiers: (S.sharedTiers || []).filter(t => shares(u, t.user_id)), version: localStorage.getItem("dn-demo-base") === "1" ? 1 : 2,
+        sharedTiers: (S.sharedTiers || []).filter(t => shares(u, t.user_id)).map(t => t.user_id === u ? t : { ...t, tiers: Object.fromEntries(Object.entries(t.tiers || {}).filter(([k]) => canSee(u, { user_id: t.user_id, tmdb_id: Number(k) }))) }), version: ({ "1": 1, "2": 2 })[localStorage.getItem("dn-demo-base")] || 3, votes: (S.votes || []).filter(v => mySalons(u).includes(v.salon_id)),
       });
     },
     async saveProfile(patch) { need(); flaky(); S.profiles[me()] = { ...S.profiles[me()], ...patch, id: me() }; save(); return wait(S.profiles[me()]); },
@@ -134,7 +134,16 @@
       const r = { user_id: me(), target_id, tmdb_id, value, revealed_at: now(), real: Math.round(real * 100) / 100, points: value == null ? 0 : Math.max(0, Math.round(10 - Math.abs(value - real) * 4)), created_at: now() };
       S.guesses = S.guesses.filter(g => g !== old).concat(r); save(); return wait(r);
     },
-    async setBetMode(id, on) { need(); const s = S.salons.find(x => x.id === id); if (!s || !mySalons(me()).includes(id)) throw new Error("Salon introuvable."); s.bet_mode = on; save(); return wait(s); },
+    async setBetMode(id, on) { need(); const s = S.salons.find(x => x.id === id); if (!s || !mySalons(me()).includes(id)) throw new Error("Salon introuvable."); if (!on) return this.requestBetOff(id); s.bet_mode = true; S.votes = (S.votes || []).filter(v => v.salon_id !== id); save(); return wait(s); },
+    // Couper le mode pari : il faut l'accord de toutes les membres (même règle que request_bet_off() dans schema.sql).
+    async requestBetOff(id) {
+      need(); const s = S.salons.find(x => x.id === id); if (!s || !mySalons(me()).includes(id)) throw new Error("Salon introuvable.");
+      S.votes = (S.votes || []).filter(v => !(v.salon_id === id && v.user_id === me())).concat({ salon_id: id, user_id: me(), voted_at: now() });
+      const mem = S.members.filter(m => m.salon_id === id).map(m => m.user_id);
+      if (mem.every(u => S.votes.some(v => v.salon_id === id && v.user_id === u))) { s.bet_mode = false; S.votes = S.votes.filter(v => v.salon_id !== id); }
+      save(); return wait(s);
+    },
+    async answerBetOff(id, yes) { if (yes) return this.requestBetOff(id); need(); S.votes = (S.votes || []).filter(v => v.salon_id !== id); save(); return wait(S.salons.find(x => x.id === id)); },
     async saveSharedTiers(tiers) { need(); S.sharedTiers = (S.sharedTiers || []).filter(t => t.user_id !== me()).concat({ user_id: me(), tiers, updated_at: now() }); save(); return wait(null); },
     async unshareTiers() { need(); S.sharedTiers = (S.sharedTiers || []).filter(t => t.user_id !== me()); save(); return wait(null); },
     async importNotes(rows) { need(); for (const r of rows) await this.saveNote(r); },

@@ -28,5 +28,7 @@ sont masquées ou signalées.
 
 Pour activer tout : Supabase › SQL Editor › New query › coller **tout** `supabase/schema.sql` › Run (sans risque, il peut être relancé).
 
-Tests : `python3 -m http.server 8770` dans ce dossier, puis `python3 tests/ui.py` et `python3 tests/ui2.py` (mode démo) ;
+Version 3 : couper le mode pari demande l'accord de toutes les membres ; les tier lists des autres ne montrent que les dramas déjà retournés ; import de dramas (version d'Audrey, CSV, liste de titres).
+
+Tests : `python3 -m http.server 8770` dans ce dossier, puis `python3 tests/ui.py`, `python3 tests/ui2.py` et `python3 tests/ui3.py` (mode démo) ;
 `python3 tests/rls_test.py` (règles de sécurité, sur un Postgres local).

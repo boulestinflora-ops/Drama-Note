@@ -50,11 +50,11 @@
     async version() {
       if (ver) return ver;
       const { data, error } = await sb.rpc("dn_version");
-      ver = !error && data >= 2 ? 2 : 1; return ver;
+      ver = !error && data >= 2 ? Number(data) : 1; return ver;
     },
     async loadAll() {
       const v = await this.version();
-      const [profile, meta, notes, salons, profiles, published, guesses, index, tiers] = await Promise.all([
+      const [profile, meta, notes, salons, profiles, published, guesses, index, tiers, votes] = await Promise.all([
         one(sb.from("profiles").select("*").eq("id", uid).maybeSingle()),
         one(sb.from("user_meta").select("*").eq("user_id", uid).maybeSingle()),
         all(() => sb.from("notes").select("*").eq("user_id", uid).order("tmdb_id")),
@@ -63,9 +63,10 @@
         all(() => sb.from("published").select("*").order("user_id").order("tmdb_id")),
         all(() => sb.from("guesses").select("*").order("user_id").order("target_id").order("tmdb_id")),
         v >= 2 ? one(sb.rpc("published_index")) : Promise.resolve(null),
-        v >= 2 ? one(sb.from("shared_tiers").select("*")) : Promise.resolve([]),
+        v >= 3 ? one(sb.rpc("visible_tiers")) : v >= 2 ? one(sb.from("shared_tiers").select("*")) : Promise.resolve([]),
+        v >= 3 ? one(sb.from("bet_votes").select("*")) : Promise.resolve([]),
       ]);
-      return { version: v, profile, meta, notes, salons, profiles, published, guesses, index, sharedTiers: tiers };
+      return { version: v, profile, meta, notes, salons, profiles, published, guesses, index, sharedTiers: tiers, votes };
     },
     async saveProfile(patch) { return one(sb.from("profiles").upsert({ id: uid, ...patch }).select().single()); },
     async saveMeta(patch) { return one(sb.from("user_meta").upsert({ user_id: uid, ...patch }).select().single()); },
@@ -87,6 +88,8 @@
       return this.saveGuess({ target_id, tmdb_id, value: value ?? 0, reveal: true });
     },
     async setBetMode(salonId, on) { return one(sb.rpc("set_bet_mode", { p_salon: salonId, p_on: on })); },
+    async requestBetOff(salonId) { return one(sb.rpc("request_bet_off", { p_salon: salonId })); },
+    async answerBetOff(salonId, yes) { return one(sb.rpc("answer_bet_off", { p_salon: salonId, p_yes: yes })); },
     async saveSharedTiers(tiers) { return one(sb.from("shared_tiers").upsert({ user_id: uid, tiers, updated_at: new Date().toISOString() }).select().single()); },
     async unshareTiers() { fail((await sb.from("shared_tiers").delete().eq("user_id", uid)).error); },
     async importNotes(rows) {

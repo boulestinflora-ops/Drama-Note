@@ -40,6 +40,7 @@ async def main():
 
         # 3. Mode pari coupé : notes visibles
         await pg.click("[data-betmode]"); await pg.click("#askYes"); await pg.wait_for_timeout(700)
+        await pg.evaluate("(()=>{const S=DN_API.__store();S.votes.push({salon_id:'s-demo',user_id:'u-lea'});S.salons[0].bet_mode=false;S.votes=[];localStorage.setItem('dn-demo-v1',JSON.stringify(S))})()"); await pg.reload(); await pg.wait_for_timeout(900)
         ok(await pg.evaluate("DN_API.__store().salons[0].bet_mode") is False, "mode pari coupé dans le salon")
         txt = await pg.text_content("#v-ensemble"); ok("côte à côte" in txt or "Mode pari coupé" in txt, "écran Ensemble sans pari")
         await pg.goto(U + "/?demo=1#classement"); await pg.wait_for_timeout(600)

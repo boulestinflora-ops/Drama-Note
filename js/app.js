@@ -722,43 +722,103 @@ function betBox(s) {
 }
 // Propositions qui attendent ma réponse (pour la pastille sur l'onglet Ensemble et le message à l'ouverture).
 const pendingVotes = () => S.salons.filter(s => votesOf(s).length && !votesOf(s).some(v => v.user_id === S.user.id));
+// ---------- Ensemble : le jeu (une carte à la fois), entre ami·es (envies, fil, accords), badges ----------
+let duoSkip = 0, betSel = {}, duoResult = null, showAllBadges = false;
+function betLine(s) {
+  const on = s.bet_mode !== false, vs = votesOf(s), mine = vs.some(v => v.user_id === S.user.id), mem = memberIds(s);
+  let h = `<div class="betl ${on ? "" : "off"}"><span>${on ? `🃏 <b>Mode pari</b> · notes cachées jusqu'au retournement` : `👀 <b>Mode pari coupé</b> · notes visibles tout de suite`}</span><button type="button" class="qm" data-betinfo aria-label="Comment ça marche ?">?</button>${v2() ? `<button type="button" class="qm" data-betmenu aria-label="Réglages du mode pari" aria-expanded="${!!S.betMenu}">⋯</button>` : ""}</div>`;
+  if (S.betMenu && v2()) h += `<div class="betmenu">${on ? (!vs.length ? `<button type="button" class="btn small ghost" data-betmode="${s.id}" data-on="0">${v3() && mem.length > 1 ? "Proposer de couper le mode pari" : "Couper le mode pari"}</button>` : "") : `<button type="button" class="btn small ghost" data-betmode="${s.id}" data-on="1">Activer le mode pari</button>`}</div>`;
+  if (on && vs.length) {
+    const yes = vs.map(v => nameOf(v.user_id)).join(", "), wait = mem.filter(u => !vs.some(v => v.user_id === u)).map(nameOf).join(", ");
+    h += `<div class="betvote" role="status"><p><b>${esc(yes)}</b> ${vs.length > 1 ? "proposent" : "propose"} de couper le mode pari. Il sera coupé quand tout le monde aura accepté${wait ? ` (en attente : ${esc(wait)})` : ""}.</p>${mine ? `<button type="button" class="btn link" data-betno="${s.id}">Retirer ma proposition</button>` : `<div class="row"><button type="button" class="btn small jade" data-betyes="${s.id}">J'accepte</button><button type="button" class="btn small ghost" data-betno="${s.id}">Je refuse</button></div>`}</div>`;
+  }
+  return h;
+}
+// Série : paris à 8 points ou plus d'affilée (les plus récents d'abord).
+function streakOf(p) {
+  const g = S.guesses.filter(x => x.user_id === S.user.id && x.target_id === p && x.revealed_at && x.value != null).sort((a, b) => String(b.revealed_at).localeCompare(String(a.revealed_at)));
+  let n = 0; for (const x of g) { if (ptsOf(x, x.real) >= 8) n++; else break; } return { n, last: g[0] };
+}
+function scoreBoard(D, name) {
+  const st = streakOf(D.p), last = st.last;
+  return `<div class="sb"><div class="pl ${D.a >= D.b ? "lead" : ""}"><b>${esc(dispName(S.user.id) || "Toi")}</b><span class="n">${D.a}</span></div><div class="mid"><span class="vs">VS</span>${st.n >= 2 ? `<small>🔥 ${st.n} paris réussis d'affilée</small>` : D.na + D.nb ? `<small>${D.a === D.b ? "Égalité" : D.a > D.b ? `Tu mènes de ${D.a - D.b}` : `${esc(name)} mène de ${D.b - D.a}`}</small>` : ""}</div><div class="pl r ${D.b >= D.a ? "lead" : ""}"><b>${esc(name)}</b><span class="n">${D.b}</span></div>
+    <p class="last">${last ? `Dernier : <b>${esc(dramaOf(last.tmdb_id)?.title || "")}</b> · tu as parié ${fmt(last.value)}, ${esc(name)} avait ${fmt(last.real)} → <b>+${ptsOf(last, last.real)} pts</b>` : "Pile juste = 10 points, 4 de moins par point d'écart."}</p></div>`;
+}
+function pileHtml(D, name) {
+  const toReveal = D.both.filter(id => !guessOf(S.user.id, D.p, id)?.revealed_at);
+  if (duoResult) {
+    const r = duoResult, dr = dramaOf(r.id), verdict = r.pts == null ? "Carte retournée" : r.pts === 10 ? "Pile juste !" : r.pts >= 8 ? "Presque !" : r.pts >= 4 ? "Pas loin" : "Raté…", hp = D.hers.get(r.id)?.global;
+    return `<div class="pile"><p class="cnt">${toReveal.length ? `Encore <b>${toReveal.length}</b> à retourner` : "Toutes les cartes sont retournées"}</p><div class="rvl ${r.pts === 10 ? "perfect" : ""}"><div class="rcard">${poster(dr, "w342")}</div><div class="rres"><p class="pj">${esc(verdict)}</p><div class="cmp"><div><small>Ton pari</small><b>${r.value == null ? "–" : fmt(r.value)}</b></div><div><small>${esc(name)}</small><b class="r">${fmt(r.real)}</b></div></div>${r.pts != null ? `<p class="pts">+${r.pts} point${r.pts > 1 ? "s" : ""}</p>` : ""}${num(hp) ? `<small>${esc(name)} a mis ♥ ${fmt(hp)} en note perso</small>` : ""}</div></div><p class="hint c">${esc(dr?.title || "")}</p><div class="row center"><button type="button" class="btn gold" data-duonext>${toReveal.length ? "Carte suivante →" : "Terminé"}</button></div></div>`;
+  }
+  if (!toReveal.length) return D.both.length ? `<div class="pile"><p class="hint c">Toutes les cartes sont retournées. La prochaine arrivera quand vous aurez mis en commun un nouveau drama tous les deux.</p></div>` : "";
+  const i = duoSkip % toReveal.length, id = toReveal[i], m = D.mine.get(id), sel = betSel[id];
+  return `<div class="pile"><p class="cnt">À retourner · <b>${i + 1}</b> sur ${toReveal.length}</p><div class="stack">${toReveal.length > 2 ? `<div class="bk b2"></div>` : ""}${toReveal.length > 1 ? `<div class="bk b1"></div>` : ""}<div class="front">${window.DNCards ? window.DNCards.back() : poster(m.drama)}<div class="ft"><b>${esc(m.drama?.title)}</b><small>Ta moyenne : ${fmt(avgOf(m))}${num(m.global) ? ` · ♥ ${fmt(m.global)}` : ""}</small></div></div></div>
+    <p class="q2">Quelle moyenne a donnée ${esc(name)} ?</p><div class="nchips" role="group" aria-label="Ton pari">${NOTES.map(v => `<button type="button" data-betv="${id}:${v}" aria-pressed="${sel === v}">${fmt(v)}</button>`).join("")}</div>${sel != null && sel < 5 ? "" : `<button type="button" class="btn link small" data-betlow="${id}">Moins de 5 ?</button>`}${betSel["low" + id] ? `<div class="nchips low">${LOW.map(v => `<button type="button" data-betv="${id}:${v}" aria-pressed="${sel === v}">${fmt(v)}</button>`).join("")}</div>` : ""}
+    <div class="row center"><button type="button" class="btn gold" data-reveal="${id}" ${sel == null ? "disabled" : ""}>${sel == null ? "Choisis ton pari" : "Retourner la carte"}</button>${toReveal.length > 1 ? `<button type="button" class="btn ghost" data-duoskip>Passer</button>` : ""}</div>${v2() ? `<button type="button" class="btn link small" data-peek="${id}">Voir sa note sans parier</button>` : ""}</div>`;
+}
+// Ce que l'autre a vu et pas moi (meilleures notes d'abord quand on les voit).
+function recoHtml(D, name) {
+  const ids = [...D.idx.keys()].filter(id => !S.notes.has(id) || S.notes.get(id).extra?.trashed_at);
+  if (!ids.length) return "";
+  const withNote = ids.map(id => ({ id, d: D.idx.get(id).drama, a: avgOf(D.hers.get(id)) })).sort((x, y) => (y.a ?? -1) - (x.a ?? -1)).slice(0, 6);
+  const loved = withNote.some(x => x.a != null);
+  return `<div class="sec"><h4>${loved ? `${esc(name)} a adoré, tu ne l'as pas vu` : `${esc(name)} l'a vu, pas toi`}</h4><div class="reco">${withNote.map(x => `<div class="rc"><button type="button" class="rcp" data-open="${x.id}" aria-label="${esc(x.d?.title)}">${poster(x.d, "w342")}${x.a != null ? `<span class="rn">${fmt(x.a)}</span>` : ""}</button><small>${esc(x.d?.title)}</small><button type="button" class="plusb" data-wish="${x.id}">+ À voir</button></div>`).join("")}</div></div>`;
+}
+function accordsHtml(D, name) {
+  if (D.acc.length < 2) return "";
+  const s = D.acc.slice().sort((a, b) => a.gap - b.gap), best = s[0], worst = s[s.length - 1];
+  const cell = (x, cls, lab) => `<button type="button" class="adc ${cls}" data-open="${x.id}"><small>${lab}</small><b>${esc(dramaOf(x.id)?.title || "")}</b><span>Toi <i>${fmt(avgOf(D.mine.get(x.id)))}</i> · ${esc(name)} <i>${fmt(avgOf(D.hers.get(x.id)))}</i></span></button>`;
+  return `<div class="sec"><h4>Vos accords et désaccords</h4><div class="ad">${cell(best, "ok", "Le plus d'accord")}${worst.gap > best.gap ? cell(worst, "ko", "Ce qui vous sépare") : ""}</div>${D.acc.length ? `<p class="hint c">Accord moyen sur ${D.acc.length} dramas : <b>${Math.round(C.mean(D.acc.map(x => x.a)))} %</b></p>` : ""}</div>`;
+}
+// Le fil du salon : mises en commun, cartes retournées, badges ; ce qui est nouveau depuis la dernière visite est marqué.
+function feedHtml(s) {
+  const mem = new Set(memberIds(s)), me = S.user.id, ev = [];
+  for (const x of S.index) if (x.user_id !== me && mem.has(x.user_id) && x.published_at) ev.push({ at: x.published_at, ic: "⇄", t: `<b>${esc(dispName(x.user_id))}</b> a mis <b>${esc(x.drama?.title || "")}</b> en commun`, s: S.notes.has(x.tmdb_id) ? "Une carte de plus à retourner" : "Pas encore dans tes dramas" });
+  for (const g of S.guesses) if (g.revealed_at && mem.has(g.user_id) && mem.has(g.target_id)) {
+    const dt = esc(dramaOf(g.tmdb_id)?.title || ""), pts = g.value != null ? ptsOf(g, g.real) : null;
+    if (g.target_id === me) ev.push({ at: g.revealed_at, ic: "🃏", t: `<b>${esc(dispName(g.user_id))}</b> a retourné ta carte de <b>${dt}</b>`, s: g.value != null ? `pari ${fmt(g.value)} · ta moyenne ${fmt(g.real)} · +${pts} pts` : "sans parier" });
+    else if (g.user_id === me) ev.push({ at: g.revealed_at, ic: "🃏", t: `Tu as retourné la carte de <b>${esc(dispName(g.target_id))}</b> sur <b>${dt}</b>`, s: g.value != null ? `pari ${fmt(g.value)} · ${esc(dispName(g.target_id))} ${fmt(g.real)} · +${pts} pts` : "sans parier" });
+  }
+  for (const [k, at] of Object.entries(S.meta?.badges || {})) { const b = BADGES.find(x => x[0] === k); if (b) ev.push({ at: new Date(at).toISOString(), ic: "🏅", t: `Nouveau badge : <b>${esc(b[1])}</b>`, s: esc(b[2]) }); }
+  if (!ev.length) return "";
+  ev.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const seen = store.get("dn-seen-" + s.id) || "", ago = at => { const m = (Date.now() - new Date(at)) / 6e4; return m < 60 ? `il y a ${Math.max(1, Math.round(m))} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : m < 2880 ? "hier" : new Date(at).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }); };
+  const fresh = ev.filter(e => e.at > seen).length;
+  setTimeout(() => store.set("dn-seen-" + s.id, ev[0].at), 1500);
+  return `<div class="sec"><h4>Le fil du salon ${fresh ? `<small class="newc">${fresh} nouveau${fresh > 1 ? "x" : ""}</small>` : ""}</h4><div class="feed">${ev.slice(0, 8).map(e => `<div class="fi ${e.at > seen ? "nw" : ""}"><span class="fic" aria-hidden="true">${e.ic}</span><div><p>${e.t}</p><small>${e.s}</small></div><span class="ago">${ago(e.at)}</span></div>`).join("")}</div></div>`;
+}
+function badgesHtml(D) {
+  const st = badgeState(D), won = st.filter(b => b.won).length, have = S.meta?.badges || {};
+  const list = showAllBadges ? st : st.filter(b => !b.won).sort((a, b) => b.n / b.goal - a.n / a.goal).slice(0, 3);
+  return `<div class="sec badges2"><h4>Badges du duo <small>${won} sur ${st.length}</small></h4>${list.map(b => `<div class="bdg ${b.won ? "won" : ""}">${badgeTile(b.k)}<div><b>${esc(b.name)}</b><small>${esc(b.desc)}${b.won ? "" : ` · ${esc(b.txt || `${b.n}/${b.goal}`)}`}</small>${b.won ? `<small class="wd">${have[b.k] ? `Gagné le ${new Date(have[b.k]).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}` : "Gagné"}</small>` : `<div class="bar"><i style="width:${Math.round(b.n / b.goal * 100)}%"></i></div>`}</div></div>`).join("")}<button type="button" class="btn link small more2" data-allbadges>${showAllBadges ? "Voir moins" : `Voir les ${st.length} badges`}</button></div>`;
+}
 function renderDuo() {
   const s = salon(), el = $("v-ensemble");
   if (!s) { el.innerHTML = `<h2 class="vt">Ensemble</h2><div class="empty">${emptyArt("dice")}<h3>Le jeu se joue à deux</h3><p>Crée un salon et envoie sa clé à un·e ami·e, ou entre la clé que l'on t'a donnée.</p><div class="row center"><button class="btn gold" data-salons="create">Créer un salon</button><button class="btn" data-salons="join">J'ai une clé</button></div></div>`; return; }
   const p = partner();
   if (!p) { el.innerHTML = `<h2 class="vt">Ensemble</h2><div class="empty">${emptyArt("rings")}<h3>Tu es seul·e dans « ${esc(s.name)} »</h3><p>Donne cette clé à ton ami·e : elle l'entre dans l'appli (ou ouvre le lien d'invitation) et vous pouvez jouer.</p>${keyBox(s)}</div>`; return; }
-  const D = duoStats(p), name = dispName(p);
-  const others = memberIds(s).filter(u => u !== S.user.id);
-  const revealed = id => guessOf(S.user.id, p, id)?.revealed_at;
+  const D = duoStats(p), name = dispName(p), others = memberIds(s).filter(u => u !== S.user.id);
   let h = `<h2 class="vt">Ensemble</h2>`;
-  if (others.length > 1) h += `<div class="people" role="group" aria-label="Jouer avec">${others.map(u => `<button type="button" class="chip" data-partner="${u}" aria-pressed="${u === p}">${esc(dispName(u))}</button>`).join("")}</div>`;
-  h += betBox(s);
+  if (others.length > 1) h += `<div class="who" role="group" aria-label="Jouer avec"><span class="lab2">Jouer avec</span>${others.map(u => `<button type="button" data-partner="${u}" aria-pressed="${u === p}">${esc(dispName(u))}</button>`).join("")}</div>`;
+  h += betLine(s);
   if (!D.betOn && s.bet_mode !== false) h += `<p class="hint">Vos notes se voient quand même directement : vous partagez aussi un salon où le mode pari est coupé.</p>`;
-  if (D.na + D.nb || D.betOn) {
-    h += `<div class="duo"><div class="${D.a >= D.b ? "lead" : ""}"><span>Toi</span><b>${D.a}</b><small>${D.na} pari${D.na > 1 ? "s" : ""}${D.exA ? ` · ${D.exA} pile juste` : ""}</small></div><i>–</i><div class="${D.b >= D.a ? "lead" : ""}"><span>${esc(name)}</span><b>${D.b}</b><small>${D.nb} pari${D.nb > 1 ? "s" : ""}${D.exB ? ` · ${D.exB} pile juste` : ""}</small></div></div>`;
-    const accs = D.acc.map(x => x.a);
-    h += `<p class="hint" style="text-align:center">${D.na + D.nb ? (D.a === D.b ? "Égalité parfaite !" : D.a > D.b ? `Tu mènes de ${D.a - D.b} point${D.a - D.b > 1 ? "s" : ""}.` : `${esc(name)} mène de ${D.b - D.a} point${D.b - D.a > 1 ? "s" : ""}.`) : "Pile juste = 10 points, 4 de moins par point d'écart."}${accs.length ? ` · Accord moyen ${Math.round(C.mean(accs))} %` : ""}</p>`;
-  }
-  const onlyHer = [...D.idx.keys()].filter(id => !D.mine.has(id));
-  if (D.betOn) {
-    const toReveal = D.both.filter(id => !revealed(id));
-    if (toReveal.length) {
-      h += `<h3 class="group">À retourner · ${toReveal.length}</h3>`;
-      h += toReveal.map(id => { const d = D.mine.get(id).drama, mv = avgOf(D.mine.get(id)), start = num(mv) ? Math.round(mv * 2) / 2 : 7; return `<div class="cardgame">${window.DNCards ? window.DNCards.back() : poster(d)}<div><b>${esc(d?.title)}</b><div class="hint">Ta moyenne : ${fmt(mv)}. Et celle de ${esc(name)} ?</div></div><div class="bet"><div class="row"><label for="bet-${id}">Ton pari</label><output class="betv" id="bv-${id}">${fmt(start)}</output></div><input type="range" id="bet-${id}" data-bet="${id}" min="0" max="10" step="0.5" value="${start}"><button type="button" class="btn gold" data-reveal="${id}">Retourner la carte</button>${v2() ? `<button type="button" class="btn link" data-peek="${id}">Voir sa note sans parier</button>` : ""}</div></div>`; }).join("");
-    } else if (D.both.length) h += `<div class="card">Toutes les cartes sont retournées. La prochaine arrivera quand vous aurez mis en commun un nouveau drama tous les deux.</div>`;
-    if (onlyHer.length) h += `<h3 class="group">${esc(name)} l'a noté, pas encore toi · ${onlyHer.length}</h3><ul class="list">${onlyHer.map(id => { const d = D.idx.get(id).drama, n = S.notes.get(id), seen = revealed(id); return `<li><div class="item norank" role="button" tabindex="0" data-open="${id}">${poster(d)}<span><span class="t">${esc(d?.title)}</span><span class="s">${seen ? `Sa note : ${fmt(avgOf(D.hers.get(id)))}` : n ? (avgOf(n) != null ? "Mets tes notes en commun pour parier" : "Note-le pour parier") : "Ajoute-le si tu l'as vu"}</span></span>${!seen && v2() ? `<button type="button" class="btn link small" data-peek="${id}">Voir</button>` : `<span></span>`}</div></li>`; }).join("")}</ul>`;
-    const done = D.myCards.filter(c => D.mine.has(c.id));
-    if (done.length) h += `<h3 class="group">Cartes retournées · ${done.length}</h3>` + done.slice().reverse().map(c => revealCard(c, D, name)).join("");
-  } else {
-    // Sans pari : comparaison directe.
+  if (D.betOn || D.na + D.nb) h += scoreBoard(D, name);
+  if (D.betOn) h += pileHtml(D, name);
+  else {
     const cmp = D.both.filter(id => D.hers.has(id));
-    if (cmp.length) h += `<h3 class="group">Vos notes côte à côte · ${cmp.length}</h3>` + cmp.map(id => { const m = D.mine.get(id), hr = D.hers.get(id), acc = accordOf(m, hr); return `<div class="cardgame" data-open="${id}" style="cursor:pointer">${poster(m.drama)}<div><b>${esc(m.drama?.title)}</b><div class="hint">${num(acc) ? `Accord ${Math.round(acc)} %` : ""}</div></div><div class="reveal"><div><small>Toi</small><b>${fmt(avgOf(m))}</b></div><div><small>${esc(name)}</small><b>${fmt(avgOf(hr))}</b></div><div><small>Écart</small><b>${fmt(Math.abs((avgOf(m) ?? 0) - (avgOf(hr) ?? 0)))}</b></div></div></div>`; }).join("");
-    if (onlyHer.length) h += `<h3 class="group">${esc(name)} l'a noté, pas encore toi · ${onlyHer.length}</h3><ul class="list">${onlyHer.map(id => { const d = D.idx.get(id).drama, hr = D.hers.get(id); return `<li><button type="button" class="item norank" data-open="${id}">${poster(d)}<span><span class="t">${esc(d?.title)}</span><span class="s">${S.notes.has(id) ? "Dans ta liste" : "Ajoute-le si tu l'as vu"}</span></span><span class="score">${fmt(avgOf(hr))}</span></button></li>`; }).join("")}</ul>`;
+    if (cmp.length) h += `<div class="sec"><h4>Vos notes côte à côte <small>${cmp.length}</small></h4>${cmp.map(id => { const m = D.mine.get(id), hr = D.hers.get(id); return `<button type="button" class="cmprow" data-open="${id}">${poster(m.drama)}<b>${esc(m.drama?.title)}</b><span>Toi <i>${fmt(avgOf(m))}</i></span><span>${esc(name)} <i>${fmt(avgOf(hr))}</i></span></button>`; }).join("")}</div>`;
   }
-  if (!D.both.length && !onlyHer.length) h += `<div class="empty">${emptyArt("glasses")}<h3>Pas encore de drama en commun</h3><p>Quand vous aurez tous les deux mis en commun vos notes d'un même drama, sa carte apparaîtra ici.</p></div>`;
-  h += badgePanel(D);
+  h += recoHtml(D, name) + accordsHtml(D, name) + feedHtml(s);
+  if (!D.both.length && !D.idx.size) h += `<div class="empty">${emptyArt("glasses")}<h3>Pas encore de drama en commun</h3><p>Quand vous aurez tous les deux mis en commun vos notes d'un même drama, sa carte apparaîtra ici.</p></div>`;
+  h += badgesHtml(D);
   el.innerHTML = h;
-  claimBadges(D).then(f => { if (f.length && !document.querySelector("#revealDlg[open]")) toast(f.length > 1 ? `${f.length} nouveaux badges du duo !` : `Nouveau badge du duo : ${f[0].name}`); });
+  claimBadges(D).then(f => { if (f.length) toast(f.length > 1 ? `${f.length} nouveaux badges du duo !` : `🏅 Nouveau badge du duo : ${f[0].name}`); });
+}
+async function addWish(id) {
+  const x = S.index.find(i => i.tmdb_id === id); if (!x) return; const p = x.user_id;
+  let d = x.drama || {}; try { const t = await API.tmdbDetails(id); d = { title: t.title, original: t.original, year: t.year, poster: t.poster, episodes: t.episodes, genres: t.genres, platforms: t.platforms, country: t.country, runtime: t.runtime || null, fetched_at: Date.now() }; } catch {}
+  const old = S.notes.get(id);
+  try { await act(() => saveNote({ ...(old || {}), tmdb_id: id, drama: d, crit: old?.crit || {}, global: old?.global ?? null, status: "a_voir", ep: null, seen_at: null, extra: { ...(old?.extra || {}), trashed_at: undefined, why: `Conseillé par ${dispName(p)}` } }), "Ajout impossible"); renderDuo(); toast(`« ${d.title} » est dans tes envies, conseillé par ${dispName(p)}.`, () => { location.hash = "liste"; listSt = "a_voir"; store.set("dn-liststatus", "a_voir"); render(); }, "Voir"); } catch {}
 }
 function revealCard(c, D, name) {
   const m = D.mine.get(c.id), hr = D.hers.get(c.id), acc = hr ? accordOf(m, hr) : null;
@@ -775,7 +835,8 @@ async function doReveal(id, value, btn) {
     try { await loadAll(); } catch {}   // la note devient visible
     const after = duoStats(p), real = realOf(g, avgOf(pubOf(p).get(id))), pts = value == null ? null : ptsOf(g, real);
     const fresh = await claimBadges(after);
-    renderDuo(); showReveal(id, p, value, real, pts, fresh, before);
+    duoResult = { id, value, real, pts }; delete betSel[id]; renderDuo(); document.querySelector(".pile")?.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (fresh.length) toast(fresh.length > 1 ? `🏅 ${fresh.length} nouveaux badges du duo !` : `🏅 Nouveau badge : ${fresh[0].name}`);
   } catch { if (btn) btn.disabled = false; }
 }
 function showReveal(id, p, value, real, pts, fresh) {
@@ -1159,7 +1220,7 @@ document.addEventListener("change", e => { if (e.target.id === "importF" && e.ta
 // ---------- clics globaux ----------
 document.addEventListener("click", async e => {
   if (e.target.closest("[data-start],[data-epq],[data-stale],[data-addq]") || !e.target.isConnected) return;
-  const t = e.target.closest("[data-salons],[data-copykey],[data-sharecode],[data-addcode],[data-open],[data-add],[data-go],[data-ep1],[data-rank],[data-partner],[data-reveal],[data-peek],[data-betmode],[data-betyes],[data-betno],[data-oyclose],[data-invite],[data-renew],[data-rename],[data-leave],[data-usesalon],[data-export],[data-csv],[data-restore],[data-import],[data-untrash],[data-purge],[data-cdel],[data-logout],[data-delacc],[data-newkey],[data-keyok],[data-close]");
+  const t = e.target.closest("[data-betv],[data-betlow],[data-duoskip],[data-duonext],[data-wish],[data-allbadges],[data-betinfo],[data-betmenu],[data-salons],[data-copykey],[data-sharecode],[data-addcode],[data-open],[data-add],[data-go],[data-ep1],[data-rank],[data-partner],[data-reveal],[data-peek],[data-betmode],[data-betyes],[data-betno],[data-oyclose],[data-invite],[data-renew],[data-rename],[data-leave],[data-usesalon],[data-export],[data-csv],[data-restore],[data-import],[data-untrash],[data-purge],[data-cdel],[data-logout],[data-delacc],[data-newkey],[data-keyok],[data-close]");
   if (!t) return;
   const ds = t.dataset;
   if (ds.ep1) { e.stopPropagation(); nextEp(Number(ds.ep1)); return; }
@@ -1168,16 +1229,24 @@ document.addEventListener("click", async e => {
   if ("add" in ds) return openAdd();
   if (ds.go) { location.hash = ds.go; return; }
   if (ds.rank) { rankMode = ds.rank; store.set("dn-rank", rankMode); return renderRank(); }
-  if (ds.partner) { store.set("dn-partner-" + salon().id, ds.partner); return renderDuo(); }
-  if (ds.reveal) return doReveal(Number(ds.reveal), Number($("bet-" + ds.reveal).value), t);
+  if (ds.partner) { store.set("dn-partner-" + salon().id, ds.partner); duoResult = null; duoSkip = 0; return renderDuo(); }
+  if (ds.reveal) { const v = betSel[ds.reveal]; if (v == null) return; return doReveal(Number(ds.reveal), v, t); }
   if (ds.peek) { if (!(await ask("Voir sa note sans parier ?", "Tu ne gagneras pas de points sur ce drama, et tu ne pourras plus parier dessus.", "Voir sa note"))) return; return doReveal(Number(ds.peek), null, t); }
-  if (ds.betmode) {
+  if (ds.betmode) { S.betMenu = false;
     const on = ds.on === "1", sl = S.salons.find(x => x.id === ds.betmode), alone = memberIds(sl).length < 2;
     if (!on && !(await ask(v3() && !alone ? "Proposer de couper le mode pari ?" : "Couper le mode pari ?", v3() && !alone ? `Les autres membres de « ${sl.name} » verront ta proposition. Le mode pari ne sera coupé que lorsque tout le monde aura accepté ; alors toutes les notes mises en commun deviendront visibles.` : "Toutes les notes mises en commun deviendront visibles tout de suite. Tu pourras le réactiver.", v3() && !alone ? "Proposer" : "Couper"))) return;
     try { await act(() => API.setBetMode(ds.betmode, on)); await loadAll(); render(); const now = S.salons.find(x => x.id === ds.betmode); toast(on ? "Mode pari activé." : now?.bet_mode === false ? "Mode pari coupé : les notes se voient directement." : "Proposition envoyée : elle apparaît chez les autres membres."); } catch {} return; }
   if ("oyclose" in ds) { store.set("dn-oy", new Date().toDateString()); return render(); }
   if (ds.betyes || ds.betno) { const id = ds.betyes || ds.betno; try { await act(() => API.answerBetOff(id, !!ds.betyes)); await loadAll(); render(); const now = S.salons.find(x => x.id === id); toast(ds.betno ? "Proposition retirée : le mode pari reste activé." : now?.bet_mode === false ? "Tout le monde a accepté : le mode pari est coupé." : "Accord enregistré. On attend les autres membres."); } catch {} return; }
   if (ds.invite) return invite(ds.invite);
+  if (ds.betv) { const [id, v] = ds.betv.split(":"); betSel[id] = betSel[id] === Number(v) ? null : Number(v); return renderDuo(); }
+  if (ds.betlow) { betSel["low" + ds.betlow] = true; return renderDuo(); }
+  if ("duoskip" in ds) { duoSkip++; return renderDuo(); }
+  if ("duonext" in ds) { duoResult = null; duoSkip = 0; return renderDuo(); }
+  if (ds.wish) return addWish(Number(ds.wish));
+  if ("allbadges" in ds) { showAllBadges = !showAllBadges; return renderDuo(); }
+  if ("betinfo" in ds) return ask("Le mode pari", "Quand il est activé, les notes de tes ami·es restent cachées. Pour voir celle d'un drama que vous avez tous les deux mis en commun, tu paries sur sa moyenne puis tu retournes la carte : pile juste = 10 points, 4 de moins par point d'écart. Pour le couper, il faut l'accord de tout le salon.", "Compris");
+  if ("betmenu" in ds) { S.betMenu = !S.betMenu; return renderDuo(); }
   if (ds.salons) return openSalons(ds.salons);
   if ("sharecode" in ds) return shareCode();
   if (ds.addcode) return addByCode(ds.addcode);

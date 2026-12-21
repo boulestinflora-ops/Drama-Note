@@ -123,7 +123,15 @@
     return p;
   }
 
-  const api = { num, mean, key2, average, points, accord, combine, commonScore, rankWithTies, badgeKind, normTitle, baseTitle, nearTitle, stripNulls, mergePatch, diffMap };
+  // Tous les critères connus (de base et « en plus ») ; les critères créés par soi commencent par « c_ ».
+  const KEYS = ["fem", "masc", "romance", "drame", "humour", "perso2", "alchimie", "action", "longueur", "fin",
+    "ost", "mechant", "seconds", "couple2", "scenario", "rythme", "accroche", "suspense", "emotion", "realisation", "decors", "rewatch"];
+  // Moyenne d'une notation (même règle que crit_avg() côté serveur) ; sans aucun critère, la note globale en tient lieu.
+  function critAvg(c, global) {
+    const v = Object.entries(c || {}).filter(([k, x]) => num(x) && (KEYS.includes(k) || k.startsWith("c_"))).map(([, x]) => x);
+    return v.length ? mean(v) : num(global) ? global : null;
+  }
+  const api = { KEYS, critAvg, num, mean, key2, average, points, accord, combine, commonScore, rankWithTies, badgeKind, normTitle, baseTitle, nearTitle, stripNulls, mergePatch, diffMap };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.DNCalc = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

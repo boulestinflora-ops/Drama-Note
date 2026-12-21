@@ -178,3 +178,49 @@ dialog::backdrop{background:#1c0b10aa}
 #app #main{background:light-dark(#fbf1f3,#1b0b12);border-radius:24px;margin:10px 10px calc(var(--tabs) + 30px + env(safe-area-inset-bottom));padding:16px 14px 24px;box-shadow:0 8px 24px rgba(143,22,54,.06)}
 #app .tabs{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));border-radius:22px;overflow:hidden;padding-bottom:0}
 @media (min-width:900px){#app #main{max-width:1100px;margin:16px auto 40px;width:calc(100% - 40px);padding:24px 28px 32px;border-radius:30px}#app .tabs{left:auto;right:auto;bottom:auto;max-width:1100px;width:calc(100% - 40px);margin:16px auto 0;border-radius:22px;background:var(--card)}}
+/* ---------- v2 : notation rapide, ressenti, stats, tier list, badges, révélation ---------- */
+:focus-visible{outline:3px solid var(--deep);outline-offset:2px;box-shadow:0 0 0 5px #fff}
+.tabs{grid-template-columns:repeat(5,1fr)}
+@media (min-width:900px){#app .tabs{position:fixed;left:50%;right:auto;bottom:16px;top:auto;transform:translateX(-50%);max-width:640px;width:calc(100% - 40px);margin:0;box-shadow:0 8px 30px rgba(143,22,54,.18)}#app #main{margin-bottom:120px}}
+#landing .track>div{overflow:hidden;overflow-wrap:anywhere;hyphens:auto;font-size:13px!important}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.filters .search{flex:1 1 200px;margin:0}
+.filters select,.dates input{border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:8px 12px;min-height:42px;font:inherit;font-size:15px}
+.crit.quick{margin:10px 0}.crit.quick .cr{background:light-dark(#fff1f4,#2e1420);box-shadow:inset 0 0 0 2px var(--line)}
+details.refine{margin:8px 0 12px}details.refine summary{cursor:pointer;font-weight:800;padding:10px 0;color:var(--red)}details.refine .crit{display:grid;gap:8px;margin-top:8px}
+.cr.unset input[type=range]{accent-color:light-dark(#d9bcc4,#5a3a44)}
+.epfeel{background:var(--bg);border-radius:14px;padding:10px 12px;margin:10px 0}.epfeel .hint{margin:0 0 6px}
+.emo{display:flex;flex-wrap:wrap;gap:6px}.emo button{font-size:24px;width:46px;height:46px;border-radius:50%;border:2px solid var(--line);background:var(--card);cursor:pointer}.emo button[aria-pressed=true]{border-color:var(--red);background:light-dark(#ffe3ea,#3a1624)}
+.eptrail{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}.eptrail span{display:grid;justify-items:center;min-width:34px;padding:4px;border-radius:10px;background:var(--bg);font-size:16px}.eptrail small{font-size:10px;color:var(--mute)}
+.row.dates{align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
+.guide{text-align:center;padding:10px 0}.guide h3{font-size:24px;margin:6px 0}.guide .big{font:400 64px "Black Han Sans";color:var(--red);margin:10px 0}.guide .row{justify-content:center;margin:12px 0}
+.card.oy{display:grid;grid-template-columns:56px 1fr auto;gap:12px;align-items:center}.oy .oyp{border:0;padding:0;background:none;cursor:pointer}.oy small{color:var(--golddk);font-weight:800}.oy b{display:block}
+.card.keyrem{border:2px solid var(--gold)}
+.betmode{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border-radius:14px;padding:10px 14px;margin:0 0 12px;font-size:14px}.betmode.on{box-shadow:inset 4px 0 0 var(--gold)}
+.row.bm{justify-content:space-between;margin-top:6px}
+.cardgame .bet .btn.link{justify-self:center}
+.badges summary{cursor:pointer;list-style:none;display:flex;gap:8px;align-items:baseline}.badges summary::-webkit-details-marker{display:none}
+.bdg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:12px}
+.bd{background:var(--bg);border-radius:14px;padding:10px;display:grid;gap:2px;opacity:.8}.bd.won{opacity:1;background:light-dark(#fff6dc,#33280c);box-shadow:inset 0 0 0 2px var(--gold)}
+.bd i{font-style:normal;font-size:20px;color:var(--golddk)}.bd small{color:var(--mute);font-size:12px}.bd em{font-size:12px;font-weight:700;color:var(--jade);font-style:normal}
+.bp{height:6px;border-radius:9px;background:var(--line);overflow:hidden}.bp span{display:block;height:100%;background:var(--gold)}
+#revealDlg{max-width:420px}.rv{text-align:center}.rv h2{font:400 34px "Black Han Sans";color:var(--red);margin:14px 0 2px}.rv.perfect h2{color:var(--golddk)}
+.flip{width:150px;margin:0 auto;aspect-ratio:2/3;position:relative;perspective:800px}.flip .face{position:absolute;inset:0;border-radius:14px;backface-visibility:hidden;display:grid;place-items:center;animation:flipIn .9s ease forwards}
+.flip .back{background:linear-gradient(160deg,var(--red),var(--deep));color:#fff;font:400 64px "Black Han Sans"}.flip .front{transform:rotateY(180deg);animation-name:flipOut}.flip .front .poster{width:100%;height:100%}
+@keyframes flipIn{to{transform:rotateY(-180deg)}}@keyframes flipOut{to{transform:rotateY(0)}}
+.reveal.big b{font-size:34px}.newbadges{background:light-dark(#fff6dc,#33280c);border-radius:14px;padding:6px 12px;margin:12px 0;text-align:left}
+@media (prefers-reduced-motion:reduce){.flip .face{animation-duration:.01s}}
+.slist{display:grid;gap:8px;margin:12px 0}.slist .chip{text-align:left;display:flex;justify-content:space-between}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:0 0 14px}.kpis div{background:var(--card);border-radius:14px;padding:12px;text-align:center}.kpis b{display:block;font:400 34px "Black Han Sans";color:var(--red)}.kpis small{color:var(--mute);font-weight:700}
+.hbar{display:grid;grid-template-columns:minmax(80px,140px) 1fr auto;gap:8px;align-items:center;margin:6px 0;font-size:14px}.hbar i{height:12px;border-radius:9px;background:var(--red);opacity:.8}
+.radar{width:100%;max-width:380px;display:block;margin:0 auto}.legend{display:flex;gap:14px;justify-content:center;font-size:14px;font-weight:700}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.toplist{margin:0;padding-left:22px}.toplist li{margin:4px 0}.toplist b{color:var(--red)}
+.seg.small button{padding:6px 12px;min-height:36px}
+.tiers{display:grid;gap:6px;margin:0 0 14px}.trow{display:grid;grid-template-columns:44px 1fr;gap:6px}.trow .tl{display:grid;place-items:center;border-radius:12px;color:#fff;font:400 24px "Black Han Sans"}
+.tz{display:flex;flex-wrap:wrap;gap:6px;min-height:84px;background:var(--card);border-radius:12px;padding:6px;align-items:center}.tz[data-tset]{cursor:pointer;box-shadow:inset 0 0 0 2px var(--gold)}.tz.pool{margin:0 0 10px}
+.tp{position:relative;width:62px;border:0;background:none;padding:0;cursor:pointer;color:inherit;text-align:center}.tp .poster{width:62px}.tp small{display:block;font-size:10px;line-height:1.1;overflow:hidden;max-height:2.2em}.tp.sel .poster{outline:3px solid var(--gold);outline-offset:2px}
+.tp i{position:absolute;top:2px;right:2px;font-style:normal;background:var(--jade);color:#fff;font-size:11px;font-weight:800;border-radius:6px;padding:1px 5px}
+.tchoose{position:sticky;bottom:90px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;background:var(--card);border-radius:18px;padding:10px;box-shadow:0 8px 24px rgba(143,22,54,.2);margin:0 0 12px;z-index:3}
+.tchoose button[data-tset]{border:0;border-radius:12px;width:48px;height:48px;color:#fff;font:400 22px "Black Han Sans";cursor:pointer}.tchoose button[data-tset=""]{width:auto;padding:0 12px;background:var(--mute);font:800 14px "Gothic A1"}
+.bilan{background:linear-gradient(160deg,var(--red),var(--deep));color:#fff;border-radius:22px;padding:20px;margin:0 0 14px}.bilan .hint{color:#ffd6de}.bilan .kpis div{background:#ffffff1f}.bilan .kpis b{color:var(--gold)}.bilan .kpis small{color:#ffe3ea}.bilan .toplist b{color:var(--gold)}
+.xtr label .btn.link{grid-column:1/-1;justify-self:start;padding:2px 0}
+.seg{max-width:100%;overflow-x:auto}.seg button{white-space:nowrap}

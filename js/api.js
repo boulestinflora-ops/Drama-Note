@@ -6,7 +6,7 @@
   const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce" },
   });
-  let uid = null;
+  let uid = null, ver = 0;
   // Toute erreur devient un message lisible en français.
   function fail(error, fallback = "L'enregistrement a échoué. Vérifie ta connexion et réessaie.") {
     if (!error) return;
@@ -44,19 +44,28 @@
     },
     async newKey() { return one(sb.rpc("new_recovery_key")); },
     async hasKey() { return one(sb.rpc("has_recovery_key")); },
-    async signOut() { await sb.auth.signOut(); uid = null; },
+    async signOut() { await sb.auth.signOut(); uid = null; ver = 0; },
 
+    // Version de la base : 2 si supabase/schema.sql (partie « Version 2 ») a été recollé, sinon 1.
+    async version() {
+      if (ver) return ver;
+      const { data, error } = await sb.rpc("dn_version");
+      ver = !error && data >= 2 ? 2 : 1; return ver;
+    },
     async loadAll() {
-      const [profile, meta, notes, salons, profiles, published, guesses] = await Promise.all([
+      const v = await this.version();
+      const [profile, meta, notes, salons, profiles, published, guesses, index, tiers] = await Promise.all([
         one(sb.from("profiles").select("*").eq("id", uid).maybeSingle()),
         one(sb.from("user_meta").select("*").eq("user_id", uid).maybeSingle()),
-        all(() => sb.from("notes").select("*").eq("user_id", uid)),
+        all(() => sb.from("notes").select("*").eq("user_id", uid).order("tmdb_id")),
         one(sb.from("salons").select("*, members(user_id, joined_at)").order("created_at")),
-        all(() => sb.from("profiles").select("id, name")),
-        all(() => sb.from("published").select("*")),
-        all(() => sb.from("guesses").select("*")),
+        all(() => sb.from("profiles").select("id, name").order("id")),
+        all(() => sb.from("published").select("*").order("user_id").order("tmdb_id")),
+        all(() => sb.from("guesses").select("*").order("user_id").order("target_id").order("tmdb_id")),
+        v >= 2 ? one(sb.rpc("published_index")) : Promise.resolve(null),
+        v >= 2 ? one(sb.from("shared_tiers").select("*")) : Promise.resolve([]),
       ]);
-      return { profile, meta, notes, salons, profiles, published, guesses };
+      return { version: v, profile, meta, notes, salons, profiles, published, guesses, index, sharedTiers: tiers };
     },
     async saveProfile(patch) { return one(sb.from("profiles").upsert({ id: uid, ...patch }).select().single()); },
     async saveMeta(patch) { return one(sb.from("user_meta").upsert({ user_id: uid, ...patch }).select().single()); },
@@ -71,6 +80,17 @@
       const row = { user_id: uid, target_id, tmdb_id, value };
       if (reveal) row.revealed_at = new Date().toISOString();
       return one(sb.from("guesses").upsert(row).select().single());
+    },
+    // Retourner une carte : pari (ou null = « voir sans parier »), points calculés et figés par le serveur.
+    async reveal(target_id, tmdb_id, value) {
+      if ((await this.version()) >= 2) return one(sb.rpc("reveal", { p_target: target_id, p_tmdb: tmdb_id, p_value: value }));
+      return this.saveGuess({ target_id, tmdb_id, value: value ?? 0, reveal: true });
+    },
+    async setBetMode(salonId, on) { return one(sb.rpc("set_bet_mode", { p_salon: salonId, p_on: on })); },
+    async saveSharedTiers(tiers) { return one(sb.from("shared_tiers").upsert({ user_id: uid, tiers, updated_at: new Date().toISOString() }).select().single()); },
+    async unshareTiers() { fail((await sb.from("shared_tiers").delete().eq("user_id", uid)).error); },
+    async importNotes(rows) {
+      for (let i = 0; i < rows.length; i += 200) fail((await sb.from("notes").upsert(rows.slice(i, i + 200).map(r => ({ ...r, user_id: uid })))).error, "La restauration a échoué.");
     },
     async createSalon(name) { return one(sb.rpc("create_salon", { p_name: name })); },
     async joinSalon(code) { const s = await one(sb.rpc("join_salon", { p_code: code })); return s && s.id ? s : null; },

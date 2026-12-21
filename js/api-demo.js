@@ -27,7 +27,8 @@
       session: null,
       profiles: { "u-toi": { id: "u-toi", name: "", consent_at: null }, "u-lea": { id: "u-lea", name: "Léa" }, "u-camille": { id: "u-camille", name: "Camille" } },
       meta: { "u-toi": { user_id: "u-toi", extras: [], badges: {} } },
-      salons: [{ id: "s-demo", name: "Les accros du K-drama", invite_code: "DEMO123", owner_id: "u-lea", created_at: now() }],
+      salons: [{ id: "s-demo", name: "Les accros du K-drama", invite_code: "DEMO123", owner_id: "u-lea", bet_mode: true, created_at: now() }],
+      sharedTiers: [],
       members: [{ salon_id: "s-demo", user_id: "u-lea", joined_at: now() }],
       notes: [],
       published: [
@@ -45,6 +46,11 @@
   const shares = (a, b) => a === b || mySalons(a).some(s => mySalons(b).includes(s));
   const need = () => { if (!me()) throw new Error("Connexion requise."); };
   const wait = (v, ms = 60) => new Promise(r => setTimeout(() => r(structuredClone(v)), ms));
+  // Même règle que can_see_pub() dans schema.sql.
+  const canSee = (u, p) => p.user_id === u || (shares(u, p.user_id) && (
+    S.salons.some(s => s.bet_mode === false && mySalons(u).includes(s.id) && mySalons(p.user_id).includes(s.id))
+    || S.guesses.some(g => g.user_id === u && g.target_id === p.user_id && g.tmdb_id === p.tmdb_id && g.revealed_at)));
+  const critAvg = c => { const v = Object.entries(c || {}).filter(([k, x]) => typeof x === "number" && (window.DNCalc.KEYS.includes(k) || k.startsWith("c_"))).map(([, x]) => x); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const flaky = () => { if (window.__dnFail) { window.__dnFail--; throw new Error("Pas de connexion internet pour le moment."); } };
   const code = () => Array.from({ length: 7 }, () => "ABCDEFGHJKMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 31)]).join("");
   let authCb = () => {};
@@ -85,8 +91,10 @@
         profile: S.profiles[u] || null, meta: S.meta[u] || null,
         notes: S.notes.filter(n => n.user_id === u), salons,
         profiles: Object.values(S.profiles).filter(p => shares(u, p.id)).map(p => ({ id: p.id, name: p.name })),
-        published: S.published.filter(p => shares(u, p.user_id)),
+        published: S.published.filter(p => canSee(u, p)),
         guesses: S.guesses.filter(g => g.user_id === u || g.target_id === u),
+        index: S.published.filter(p => shares(u, p.user_id)).map(p => ({ user_id: p.user_id, tmdb_id: p.tmdb_id, drama: p.drama, published_at: p.published_at })),
+        sharedTiers: (S.sharedTiers || []).filter(t => shares(u, t.user_id)), version: localStorage.getItem("dn-demo-base") === "1" ? 1 : 2,
       });
     },
     async saveProfile(patch) { need(); flaky(); S.profiles[me()] = { ...S.profiles[me()], ...patch, id: me() }; save(); return wait(S.profiles[me()]); },
@@ -113,8 +121,25 @@
       const r = { user_id: me(), target_id, tmdb_id, value, revealed_at: reveal ? now() : null, created_at: old?.created_at || now() };
       if (i >= 0) S.guesses[i] = r; else S.guesses.push(r); save(); return wait(r);
     },
+    async version() { return 2; },
+    async reveal(target_id, tmdb_id, value) {
+      need(); flaky();
+      if (!shares(me(), target_id) || target_id === me()) throw new Error("Pari invalide.");
+      const old = S.guesses.find(g => g.user_id === me() && g.target_id === target_id && g.tmdb_id === tmdb_id);
+      if (old?.revealed_at) return wait(old);
+      const p = S.published.find(x => x.user_id === target_id && x.tmdb_id === tmdb_id);
+      const real = p ? (critAvg(p.crit) ?? (p.global ?? null)) : null;
+      if (real == null) throw new Error("Cette note n'est plus en commun.");
+      if (value != null && !S.published.some(x => x.user_id === me() && x.tmdb_id === tmdb_id)) throw new Error("Mets d'abord tes propres notes en commun pour parier.");
+      const r = { user_id: me(), target_id, tmdb_id, value, revealed_at: now(), real: Math.round(real * 100) / 100, points: value == null ? 0 : Math.max(0, Math.round(10 - Math.abs(value - real) * 4)), created_at: now() };
+      S.guesses = S.guesses.filter(g => g !== old).concat(r); save(); return wait(r);
+    },
+    async setBetMode(id, on) { need(); const s = S.salons.find(x => x.id === id); if (!s || !mySalons(me()).includes(id)) throw new Error("Salon introuvable."); s.bet_mode = on; save(); return wait(s); },
+    async saveSharedTiers(tiers) { need(); S.sharedTiers = (S.sharedTiers || []).filter(t => t.user_id !== me()).concat({ user_id: me(), tiers, updated_at: now() }); save(); return wait(null); },
+    async unshareTiers() { need(); S.sharedTiers = (S.sharedTiers || []).filter(t => t.user_id !== me()); save(); return wait(null); },
+    async importNotes(rows) { need(); for (const r of rows) await this.saveNote(r); },
     async createSalon(name) {
-      need(); flaky(); const s = { id: "s-" + Math.random().toString(36).slice(2, 9), name: (name || "Mon salon").trim().slice(0, 40) || "Mon salon", invite_code: code(), owner_id: me(), created_at: now() };
+      need(); flaky(); const s = { id: "s-" + Math.random().toString(36).slice(2, 9), name: (name || "Mon salon").trim().slice(0, 40) || "Mon salon", invite_code: code(), owner_id: me(), bet_mode: true, created_at: now() };
       S.salons.push(s); S.members.push({ salon_id: s.id, user_id: me(), joined_at: now() }); save(); return wait(s);
     },
     async joinSalon(c) {

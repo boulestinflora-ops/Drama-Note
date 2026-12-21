@@ -362,6 +362,10 @@ begin
   update public.members       set user_id = me   where user_id = old;
   update public.salons        set owner_id = me  where owner_id = old;
   update public.recovery_keys set user_id = me   where user_id = old;
+  if to_regclass('public.shared_tiers') is not null then
+    delete from public.shared_tiers where user_id = me;
+    update public.shared_tiers set user_id = me where user_id = old;
+  end if;
   delete from auth.users where id = old;
   return true;
 end $$;
@@ -374,3 +378,131 @@ grant execute on function public.my_salon_ids(), public.shares_salon(uuid),
   public.create_salon(text), public.join_salon(text), public.renew_invite_code(uuid), public.delete_my_account(),
   public.new_recovery_key(), public.has_recovery_key(), public.recover_account(text) to authenticated;
 revoke all on public.join_attempts, public.recovery_keys, public.recover_attempts from anon, authenticated;
+
+-- =====================================================================
+-- Version 2 (décembre 2026) : mode pari par salon, points figés, données en plus.
+-- Tout ce qui suit peut être recollé sans risque.
+-- =====================================================================
+alter table public.salons    add column if not exists bet_mode boolean not null default true;
+alter table public.guesses   alter column value drop not null;            -- « voir sans parier » : pas de valeur
+alter table public.guesses   add column if not exists real   numeric(4,2);  -- sa moyenne au moment de la révélation
+alter table public.guesses   add column if not exists points integer;       -- points figés à la révélation
+alter table public.notes     add column if not exists extra jsonb not null default '{}'::jsonb;
+alter table public.user_meta add column if not exists custom jsonb not null default '[]'::jsonb;  -- critères créés par soi
+alter table public.user_meta add column if not exists tiers  jsonb not null default '{}'::jsonb;  -- tier list
+alter table public.user_meta add column if not exists prefs  jsonb not null default '{}'::jsonb;  -- réglages divers
+do $$ begin
+  alter table public.notes add constraint notes_extra_size check (pg_column_size(extra) < 20000);
+exception when duplicate_object then null; end $$;
+do $$ begin
+  alter table public.user_meta add constraint meta_v2_size check (pg_column_size(custom) < 6000 and pg_column_size(tiers) < 20000 and pg_column_size(prefs) < 4000);
+exception when duplicate_object then null; end $$;
+
+-- Tier lists mises en commun : visibles par les personnes qui partagent un salon avec toi.
+create table if not exists public.shared_tiers (
+  user_id    uuid primary key default auth.uid() references auth.users(id) on delete cascade,
+  tiers      jsonb not null default '{}'::jsonb check (pg_column_size(tiers) < 20000),
+  updated_at timestamptz not null default now()
+);
+alter table public.shared_tiers enable row level security;
+drop policy if exists tiers_read on public.shared_tiers;
+create policy tiers_read on public.shared_tiers for select to authenticated using (user_id = auth.uid() or public.shares_salon(user_id));
+drop policy if exists tiers_write on public.shared_tiers;
+create policy tiers_write on public.shared_tiers for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- Moyenne d'une notation : les critères connus (de base et en plus) et les critères créés par soi (« c_… »).
+create or replace function public.crit_avg(c jsonb) returns numeric
+language sql immutable as $$
+  select avg(value::text::numeric) from jsonb_each(coalesce(c, '{}'::jsonb))
+  where jsonb_typeof(value) = 'number'
+    and (key = any (array['fem','masc','romance','drame','humour','perso2','alchimie','action','longueur','fin',
+                          'ost','mechant','seconds','couple2','scenario','rythme','accroche','suspense','emotion','realisation','decors','rewatch'])
+         or key like 'c\_%')
+$$;
+
+-- Peut-on voir la note mise en commun de « author » pour ce drama ?
+-- Oui si c'est la tienne ; sinon il faut partager un salon avec elle, et soit un salon commun a le mode pari coupé,
+-- soit tu as déjà retourné la carte (avec ou sans pari).
+create or replace function public.can_see_pub(author uuid, drama integer) returns boolean
+language sql stable security definer set search_path = public as $$
+  select author = auth.uid() or (
+    public.shares_salon(author) and (
+      exists (select 1 from public.members a join public.members b on a.salon_id = b.salon_id join public.salons s on s.id = a.salon_id
+              where a.user_id = auth.uid() and b.user_id = author and not s.bet_mode)
+      or exists (select 1 from public.guesses g where g.user_id = auth.uid() and g.target_id = author and g.tmdb_id = drama and g.revealed_at is not null)))
+$$;
+drop policy if exists published_read on public.published;
+create policy published_read on public.published for select to authenticated
+  using (public.can_see_pub(user_id, tmdb_id));
+
+-- Liste des dramas mis en commun par tes salons, SANS les notes : sert à savoir quelles cartes sont à retourner.
+create or replace function public.published_index() returns table (user_id uuid, tmdb_id integer, drama jsonb, published_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select p.user_id, p.tmdb_id, p.drama, p.published_at from public.published p
+  where p.user_id = auth.uid() or public.shares_salon(p.user_id)
+$$;
+
+-- Retourner une carte : enregistre le pari (ou « sans pari » si p_value est vide), fige sa moyenne et les points.
+create or replace function public.reveal(p_target uuid, p_tmdb integer, p_value numeric) returns public.guesses
+language plpgsql security definer set search_path = public as $$
+declare g public.guesses; r numeric;
+begin
+  if auth.uid() is null then raise exception 'Connexion requise.'; end if;
+  if p_target = auth.uid() or not public.shares_salon(p_target) then raise exception 'Pari invalide.'; end if;
+  select * into g from public.guesses where user_id = auth.uid() and target_id = p_target and tmdb_id = p_tmdb;
+  if g.revealed_at is not null then return g; end if;
+  select coalesce(public.crit_avg(crit), global) into r from public.published where user_id = p_target and tmdb_id = p_tmdb;
+  if r is null then raise exception 'Cette note n''est plus en commun.'; end if;
+  if p_value is not null then
+    if p_value < 0 or p_value > 10 then raise exception 'Pari invalide.'; end if;
+    if not exists (select 1 from public.published where user_id = auth.uid() and tmdb_id = p_tmdb) then
+      raise exception 'Mets d''abord tes propres notes en commun pour parier.';
+    end if;
+  end if;
+  insert into public.guesses(user_id, target_id, tmdb_id, value, revealed_at, real, points)
+  values (auth.uid(), p_target, p_tmdb, p_value, now(), round(r, 2),
+          case when p_value is null then 0 else greatest(0, round(10 - abs(p_value - r) * 4))::int end)
+  on conflict (user_id, target_id, tmdb_id) do update
+    set value = excluded.value, revealed_at = excluded.revealed_at, real = excluded.real, points = excluded.points
+  returning * into g;
+  return g;
+end $$;
+
+-- Activer ou couper le mode pari d'un salon (toute membre du salon peut le faire).
+create or replace function public.set_bet_mode(p_salon uuid, p_on boolean) returns public.salons
+language plpgsql security definer set search_path = public as $$
+declare s public.salons;
+begin
+  if not exists (select 1 from public.members where salon_id = p_salon and user_id = auth.uid()) then raise exception 'Salon introuvable.'; end if;
+  update public.salons set bet_mode = p_on where id = p_salon returning * into s;
+  return s;
+end $$;
+
+create or replace function public.dn_version() returns integer language sql immutable as $$ select 2 $$;
+
+-- Les paris ne s'écrivent plus directement : uniquement par reveal() (le calcul des points se fait sur le serveur).
+drop policy if exists guesses_insert on public.guesses;
+drop policy if exists guesses_update on public.guesses;
+
+-- Ménage : comptes anonymes abandonnés (jamais allés au bout du premier lancement) depuis plus de 7 jours.
+create or replace function public.purge_abandoned_accounts() returns integer
+language plpgsql security definer set search_path = public, auth as $$
+declare n integer;
+begin
+  delete from auth.users u where u.created_at < now() - interval '7 days'
+    and coalesce(u.is_anonymous, true)
+    and not exists (select 1 from public.profiles p where p.id = u.id and p.consent_at is not null);
+  get diagnostics n = row_count; return n;
+end $$;
+revoke all on function public.purge_abandoned_accounts() from public, anon, authenticated;
+-- Si l'extension pg_cron est disponible, le ménage se fait tout seul chaque nuit à 4 h.
+do $$ begin
+  create extension if not exists pg_cron;
+  perform cron.unschedule('dn-purge') where exists (select 1 from cron.job where jobname = 'dn-purge');
+  perform cron.schedule('dn-purge', '0 4 * * *', 'select public.purge_abandoned_accounts()');
+exception when others then raise notice 'Ménage automatique non programmé (pg_cron indisponible) : %', sqlerrm; end $$;
+
+revoke all on function public.can_see_pub(uuid, integer), public.published_index(), public.reveal(uuid, integer, numeric),
+  public.set_bet_mode(uuid, boolean) from public, anon;
+grant execute on function public.can_see_pub(uuid, integer), public.published_index(), public.reveal(uuid, integer, numeric),
+  public.set_bet_mode(uuid, boolean), public.dn_version(), public.crit_avg(jsonb) to authenticated;

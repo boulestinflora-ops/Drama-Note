@@ -322,3 +322,4 @@ h2.vt{font-size:28px}.empty h3,.plus h3{font-size:19px}h3{letter-spacing:.01em}
 @media (prefers-color-scheme:dark){.tabs a[aria-current=page]{color:var(--t1)}}
 /* Menu du bas : toutes les cartes en vert vif */
 .tabs a,.tabs a[data-tab=ensemble],.tabs a[data-tab=stats],.tabs a[data-tab=classement]{--tb:light-dark(#d9f6ea,#0c3428);--ti:light-dark(#0e9a70,#3fe0ad);--tl:light-dark(#93e3c4,#17604a);--t1:#19c48f;--t2:#0b6e52}
+.tabs a[data-tab=classement]{--tb:light-dark(#fdf1dc,#3a2a0c);--ti:light-dark(#c0851d,#f2c45a);--tl:light-dark(#f2d9a6,#5c4416);--t1:#f2b33a;--t2:#b5651d}

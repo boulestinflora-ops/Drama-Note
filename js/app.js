@@ -1402,7 +1402,9 @@ function openSalons(mode = "", id = "") {
 }
 $("salonPick").addEventListener("click", () => openSalons());
 // En-tête : grand en haut de page, plus compact dès qu'on fait défiler.
-{ let on = false; addEventListener("scroll", () => { const c = scrollY > 60; if (c !== on) { on = c; document.querySelector("#app .top")?.classList.toggle("compact", c); } }, { passive: true }); }
+// Deux seuils différents (on se resserre après 120 px, on s'agrandit seulement tout en haut) : sinon, l'en-tête qui
+// change de hauteur fait bouger la page, repasse le seuil, et clignote sans fin.
+{ let on = false, lock = 0; addEventListener("scroll", () => { if (Date.now() < lock) return; const c = on ? scrollY > 4 : scrollY > 120; if (c !== on) { on = c; lock = Date.now() + 350; document.querySelector("#app .top")?.classList.toggle("compact", c); } }, { passive: true }); }
 
 // ---------- connexion et premier lancement ----------
 // Page d'accueil : second bouton « Commencer », ouverture de la récupération, score du duo qui défile.

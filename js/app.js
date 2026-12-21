@@ -222,7 +222,7 @@ function renderList() {
   if (live.length >= 5 && !store.get("dn-keyok-" + S.user.id)) html += `<div class="card keyrem"><b>🔑 Ta clé est-elle en lieu sûr ?</b><p class="hint">Tu as déjà ${live.length} dramas. Ton compte n'a pas d'e-mail : si ce navigateur est vidé ou si tu changes de téléphone, seule ta clé de récupération permet de tout retrouver.</p><div class="row"><button type="button" class="btn small jade" data-keyok>Oui, je l'ai gardée</button><button type="button" class="btn small ghost" data-newkey>Créer une nouvelle clé</button></div></div>`;
   // petit bilan
   const vus = live.filter(n => n.status === "vu"), eps = live.reduce((t, n) => t + (n.status === "vu" ? (n.drama?.episodes || n.ep || 0) : (n.ep || 0)), 0), notes = vus.map(avgOf).filter(x => x != null);
-  html += `<div class="lkpis"><div><b>${eps.toLocaleString("fr-FR")}</b><small>épisodes vus</small></div><div><b>${notes.length ? fmt(notes.reduce((a, b) => a + b, 0) / notes.length) : "–"}</b><small>ma moyenne</small></div><div><b>${live.filter(n => myPub().has(n.tmdb_id)).length}</b><small>mis en commun</small></div></div>`;
+  html += `<div class="lkpis"><div><b>${eps.toLocaleString("fr-FR")}</b><small>épisodes vus</small></div><div><b>${notes.length ? fmt(notes.reduce((a, b) => a + b, 0) / notes.length) : "–"}</b><small>ma moyenne</small></div><div><b>${live.filter(n => myPub().has(n.tmdb_id)).length}</b><small>partagés</small></div></div>`;
   // onglets de statut (seulement ceux qui ont des dramas)
   const cnt = Object.fromEntries(STAT.map(([k]) => [k, all.filter(n => (n.status || "a_voir") === k).length]));
   const tabs = STAT.filter(([k]) => cnt[k]);
@@ -230,8 +230,7 @@ function renderList() {
   const PL = { en_cours: "En cours", vu: "Vus", a_voir: "À voir", pause: "En pause", abandon: "Abandonnés" };
   const filt = (listP ? 1 : 0) + (listG ? 1 : 0);
   html += `<div class="lbar"><div class="stpills" role="tablist" aria-label="Statut">${tabs.map(([k]) => `<button type="button" role="tab" aria-selected="${k === listSt}" data-lst="${k}">${PL[k]} <b>${cnt[k]}</b></button>`).join("")}</div>
-    <div class="ltools"><button type="button" class="ltool" data-lsearch aria-expanded="${searchOpen || !!listQ}" aria-label="Chercher">${ICO.search}</button><button type="button" class="ltool wide${filt ? " on" : ""}" data-lfilter>${ICO.sliders}<span>${filt ? `Filtres · ${filt}` : "Filtres"}</span></button>${listSt !== "en_cours" ? `<span class="vtog" role="group" aria-label="Affichage"><button type="button" data-lview="liste" aria-pressed="${listView === "liste"}" aria-label="Liste">${ICO.list}</button><button type="button" data-lview="grille" aria-pressed="${listView === "grille"}" aria-label="Grille">${ICO.grid}</button></span>` : ""}</div></div>`;
-  if (searchOpen || listQ) html += `<input class="search" id="listQ" type="search" placeholder="Chercher dans mes dramas" value="${esc(listQ)}" aria-label="Chercher dans mes dramas">`;
+    <div class="ltools"><label class="lsearch">${ICO.search}<input id="listQ" type="search" placeholder="Chercher" value="${esc(listQ)}" aria-label="Chercher dans mes dramas" autocomplete="off"></label><button type="button" class="ltool wide${filt ? " on" : ""}" data-lfilter>${ICO.sliders}<span>${filt ? `Filtres · ${filt}` : "Filtres"}</span></button>${listSt !== "en_cours" ? `<span class="vtog" role="group" aria-label="Affichage"><button type="button" data-lview="liste" aria-pressed="${listView === "liste"}" aria-label="Liste">${ICO.list}</button><button type="button" data-lview="grille" aria-pressed="${listView === "grille"}" aria-label="Grille">${ICO.grid}</button></span>` : ""}</div></div>`;
   const g = sortNotes(all.filter(n => (n.status || "a_voir") === listSt));
   if (!g.length) html += `<p class="hint">Aucun drama ne correspond.${filt || listQ ? ` <button type="button" class="btn link" data-lreset>Tout afficher</button>` : ""}</p>`;
   else if (listSt === "en_cours") {
@@ -251,7 +250,7 @@ function renderList() {
   }
   if (!store.get("dn-qahint") && listSt !== "en_cours" && g.length > 2) html += `<p class="hint qahint">Astuce : garde le doigt appuyé sur un drama (ou fais-le glisser vers la droite) pour changer son statut sans ouvrir sa fiche. <button type="button" class="btn link" data-qahint>Compris</button></p>`;
   $("v-liste").innerHTML = html;
-  if (keepFocus || (searchOpen && !listQ)) { const i = $("listQ"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+  if (keepFocus) { const i = $("listQ"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
 }
 const ICO = {
   search: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>`,

@@ -320,3 +320,5 @@ h2.vt{font-size:28px}.empty h3,.plus h3{font-size:19px}h3{letter-spacing:.01em}
 .tabs a[aria-current=page]{color:var(--t2)}
 .tabs a[aria-current=page] i{background:radial-gradient(circle at 50% 36%,#ffffff40,transparent 50%),linear-gradient(160deg,var(--t1),var(--t2));color:#fff}
 @media (prefers-color-scheme:dark){.tabs a[aria-current=page]{color:var(--t1)}}
+/* Menu du bas : toutes les cartes en vert vif */
+.tabs a,.tabs a[data-tab=ensemble],.tabs a[data-tab=stats],.tabs a[data-tab=classement]{--tb:light-dark(#d9f6ea,#0c3428);--ti:light-dark(#0e9a70,#3fe0ad);--tl:light-dark(#93e3c4,#17604a);--t1:#19c48f;--t2:#0b6e52}

@@ -39,7 +39,7 @@ export default async function handler(req, res) {
     if (query.length < 2) return res.status(400).json({ error: "recherche trop courte" });
     // Recherche sur plusieurs pages : TMDB classe par popularité mondiale, et un drama coréen au titre court
     // (« Black », « Signal »…) peut se trouver loin derrière des séries américaines ou des animés japonais.
-    const norm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9가-힣]+/g, " ").trim();
+    const norm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9가-힣]+/g, " ").trim().replace(/^(the|a|an|le|la|les) /, "");
     const nq = norm(query);
     const first = await tmdb("/search/tv", { query, include_adult: "false" });
     let raw = first.results || [];
@@ -50,7 +50,7 @@ export default async function handler(req, res) {
     }
     const score = (r, i) => {
       const c = r.origin_country?.[0], exact = [r.name, r.original_name].some(t => norm(t) === nq), anim = (r.genre_ids || []).includes(16);
-      return (exact ? 40 : 0) + (c === "KR" ? 50 : ASIA.includes(c) ? 15 : 0) - (anim ? 45 : 0) - i * 0.5;
+      return (exact ? 40 : 0) + (c === "KR" ? 60 : ASIA.includes(c) ? 15 : 0) - (anim ? 45 : 0) - i * 0.5;
     };
     const seen = new Set();
     const results = raw.map((r, i) => ({ r, sc: score(r, i) })).filter(({ r }) => !seen.has(r.id) && seen.add(r.id)).sort((a, b) => b.sc - a.sc).slice(0, 12).map(({ r }) => ({

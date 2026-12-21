@@ -762,3 +762,38 @@ drop trigger if exists progress_cap on public.progress;
 create trigger progress_cap before insert on public.progress for each row execute function public.progress_cap();
 revoke execute on function public.progress_cap() from public, anon, authenticated;
 create or replace function public.dn_version() returns integer language sql immutable set search_path = public as $$ select 7 $$;
+
+
+-- =====================================================================
+-- Version 8 : gestion d'un salon (couleur, retirer quelqu'un) et podium du salon.
+-- =====================================================================
+alter table public.salons add column if not exists color text check (color is null or color ~ '^#[0-9a-fA-F]{6}$');
+
+-- La créatrice d'un salon peut en retirer une membre (jamais elle-même : pour ça, « Quitter »).
+create or replace function public.remove_member(p_salon uuid, p_user uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Connexion requise.'; end if;
+  if not exists (select 1 from public.salons where id = p_salon and owner_id = auth.uid()) then raise exception 'Seule la personne qui a créé le salon peut retirer quelqu''un.'; end if;
+  if p_user = auth.uid() then raise exception 'Pour partir, utilise « Quitter le salon ».'; end if;
+  delete from public.members where salon_id = p_salon and user_id = p_user;
+end $$;
+
+-- Podium du salon : pour chaque membre, ses points au jeu (contre les membres de ce salon), ses cartes retournées,
+-- ses « pile juste » et le nombre de dramas mis en commun. Aucune note n'en sort.
+create or replace function public.salon_podium(p_salon uuid)
+returns table(user_id uuid, points integer, cards integer, perfect integer, shared integer)
+language sql stable security definer set search_path = public as $$
+  with m as (select mm.user_id from public.members mm where mm.salon_id = p_salon
+             and exists (select 1 from public.members me where me.salon_id = p_salon and me.user_id = auth.uid()))
+  select m.user_id,
+    coalesce((select sum(g.points) from public.guesses g where g.user_id = m.user_id and g.revealed_at is not null and g.value is not null and g.target_id in (select user_id from m)), 0)::int,
+    coalesce((select count(*) from public.guesses g where g.user_id = m.user_id and g.revealed_at is not null and g.target_id in (select user_id from m)), 0)::int,
+    coalesce((select count(*) from public.guesses g where g.user_id = m.user_id and g.points = 10 and g.value is not null and g.target_id in (select user_id from m)), 0)::int,
+    coalesce((select count(*) from public.published p where p.user_id = m.user_id), 0)::int
+  from m;
+$$;
+
+revoke execute on function public.remove_member(uuid, uuid), public.salon_podium(uuid) from public, anon;
+grant execute on function public.remove_member(uuid, uuid), public.salon_podium(uuid) to authenticated;
+create or replace function public.dn_version() returns integer language sql immutable set search_path = public as $$ select 8 $$;

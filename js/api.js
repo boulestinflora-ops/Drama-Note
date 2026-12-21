@@ -105,6 +105,9 @@
     async joinSalon(code) { const s = await one(sb.rpc("join_salon", { p_code: code })); return s && s.id ? s : null; },
     async leaveSalon(id) { fail((await sb.from("members").delete().eq("salon_id", id).eq("user_id", uid)).error); },
     async renewCode(id) { return one(sb.rpc("renew_invite_code", { p_salon: id })); },
+    async setSalonColor(id, color) { fail((await sb.from("salons").update({ color }).eq("id", id)).error); },
+    async removeMember(sid, u) { return one(sb.rpc("remove_member", { p_salon: sid, p_user: u })); },
+    async salonPodium(sid) { return one(sb.rpc("salon_podium", { p_salon: sid })); },
     async renameSalon(id, name) { fail((await sb.from("salons").update({ name }).eq("id", id)).error); },
     async deleteAccount() { fail((await sb.rpc("delete_my_account")).error, "La suppression a échoué, réessaie."); await sb.auth.signOut(); },
 

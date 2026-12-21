@@ -603,3 +603,10 @@ revoke all on function public.bet_off_apply(uuid) from public, anon, authenticat
 revoke all on function public.request_bet_off(uuid), public.answer_bet_off(uuid, boolean), public.visible_tiers() from public, anon;
 grant execute on function public.request_bet_off(uuid), public.answer_bet_off(uuid, boolean), public.visible_tiers(),
   public.set_bet_mode(uuid, boolean), public.dn_version() to authenticated;
+
+-- Petits durcissements signalés par l'outil de sécurité de Supabase (sans effet sur l'appli).
+revoke execute on function public.after_leave(), public.after_leave_votes(), public.handle_new_user() from public, anon, authenticated;
+alter function public.dn_version() set search_path = public;
+alter function public.crit_avg(jsonb) set search_path = public;
+alter function public.touch() set search_path = public;
+alter function public.guard_guess() set search_path = public;

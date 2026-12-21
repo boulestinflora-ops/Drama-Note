@@ -182,7 +182,7 @@ dialog::backdrop{background:#1c0b10aa}
 :focus-visible{outline:3px solid var(--deep);outline-offset:2px;box-shadow:0 0 0 5px #fff}
 .tabs{grid-template-columns:repeat(5,1fr)}
 @media (min-width:900px){#app .tabs{position:fixed;left:50%;right:auto;bottom:16px;top:auto;transform:translateX(-50%);max-width:640px;width:calc(100% - 40px);margin:0;box-shadow:0 8px 30px rgba(143,22,54,.18)}#app #main{margin-bottom:120px}}
-#landing .track>div{overflow:hidden;overflow-wrap:anywhere;hyphens:auto;font-size:13px!important}
+#landing .track>div{overflow:hidden;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto;font-size:12.5px!important;padding:9px!important}
 .filters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.filters .search{flex:1 1 200px;margin:0}
 .filters select,.dates input{border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:8px 12px;min-height:42px;font:inherit;font-size:15px}
 .crit.quick{margin:10px 0}.crit.quick .cr{background:light-dark(#fff1f4,#2e1420);box-shadow:inset 0 0 0 2px var(--line)}

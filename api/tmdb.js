@@ -25,7 +25,9 @@ export default async function handler(req, res) {
       if (!/^\d{1,9}$/.test(String(id))) return res.status(400).json({ error: "id invalide" });
       const d = await tmdb("/tv/" + id, { append_to_response: "watch/providers" });
       const fr = d["watch/providers"]?.results?.FR || {};
-      const plats = [...new Set([...(fr.flatrate || []), ...(fr.free || []), ...(fr.ads || [])].map(p => PLAT[p.provider_name] || p.provider_name))].slice(0, 6);
+      // « Netflix Standard with Ads », « Viki Amazon Channel »… : ramenés au nom de la plateforme.
+      const base = n => String(n).replace(/\s+(Standard|Basic)?\s*with Ads$/i, "").replace(/\s+(Amazon|Apple TV) Channel$/i, "").trim();
+      const plats = [...new Set([...(fr.flatrate || []), ...(fr.free || []), ...(fr.ads || [])].map(p => PLAT[p.provider_name] || base(p.provider_name)))].slice(0, 6);
       res.setHeader("Cache-Control", "public, s-maxage=86400, stale-while-revalidate=604800");
       return res.json({
         id: d.id, title: d.name || d.original_name, original: d.original_name, year: year(d.first_air_date),

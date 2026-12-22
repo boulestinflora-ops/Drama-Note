@@ -14,7 +14,8 @@ async def inscription(pg, invite=""):
     await pg.goto(U + "/?demo=1"); await pg.evaluate("localStorage.clear()"); await pg.goto(U + "/?demo=1" + invite); await pg.wait_for_timeout(500)
     await pg.click("#startBtn"); await pg.wait_for_timeout(500)
     await pg.fill("#obName", "Test"); await pg.check("#obOk"); await pg.click("#obF button"); await pg.wait_for_timeout(600)
-    await pg.check("#keyOk"); await pg.click("#keyGo"); await pg.wait_for_timeout(800)
+    await pg.check("#keyOk"); await pg.click("#keyGo"); await pg.wait_for_timeout(500)
+    if await pg.is_visible("[data-seclater]"): await pg.click("[data-seclater]"); await pg.wait_for_timeout(500)   # sécuriser : facultatif
 
 async def main():
     async with async_playwright() as p:

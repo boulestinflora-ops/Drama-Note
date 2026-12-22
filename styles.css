@@ -550,3 +550,15 @@ html.booting #bootScr b { font-family: Bungee, "Black Han Sans", system-ui, sans
 html.booting #bootScr span { font-size: 15px; opacity: .85; animation: bootp 1.2s ease-in-out infinite alternate; }
 @keyframes bootp { from { opacity: .45; } to { opacity: .95; } }
 @media (prefers-reduced-motion: reduce) { html.booting #bootScr span { animation: none; } }
+
+/* Sécuriser son compte (e-mail ou Google, facultatif) */
+.gbtn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1c0b10; border: 1.5px solid #e8d6db; width: 100%; margin: 6px 0; }
+.gbtn svg { flex: none; }
+.secF, .mailF { margin: 8px 0 0; }
+.secF input, .mailF input { flex: 1; min-width: 0; margin: 0; }
+.secok { background: #e7f6ef; color: #0d5c3d; border-radius: 12px; padding: 10px 12px; }
+.altsign { margin-top: 14px; padding-top: 12px; border-top: 1px solid #f0e2e6; }
+.nudge { border: 1.5px solid #f3c64f; background: #fffaf0; }
+.nudge p { margin: 4px 0 8px; }
+.hint.bad, .secMsg.bad { color: #b3123a; }
+.secF input, .mailF input { border: 2px solid #f0dfe4 !important; background: #fff !important; }

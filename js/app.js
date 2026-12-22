@@ -240,7 +240,9 @@ function renderList() {
   const keepFocus = document.activeElement?.id === "listQ";
   let html = `<h2 class="vt">Mes dramas</h2>`;
   if (!live.length) { $("v-liste").innerHTML = html + `<div class="empty">${emptyArt("sparkle")}<h3>Bienvenue !</h3><p>Ajoute les dramas que tu regardes, que tu as vus ou que tu veux voir.</p><button class="btn gold" data-add>+ Ajouter un drama</button></div>`; return; }
-  if (live.length >= 5 && !store.get("dn-keyok-" + S.user.id)) html += `<div class="card keyrem"><b>🔑 Ta clé est-elle en lieu sûr ?</b><p class="hint">Tu as déjà ${live.length} dramas. Ton compte n'a pas d'e-mail : si ce navigateur est vidé ou si tu changes de téléphone, seule ta clé de récupération permet de tout retrouver.</p><div class="row"><button type="button" class="btn small jade" data-keyok>Oui, je l'ai gardée</button><button type="button" class="btn small ghost" data-newkey>Créer une nouvelle clé</button></div></div>`;
+  const nudge = secureNudge(), linked = ident().email || ident().google;
+  if (nudge) html += nudge;
+  else if (!linked && live.length >= 5 && !store.get("dn-keyok-" + S.user.id)) html += `<div class="card keyrem"><b>🔑 Ta clé est-elle en lieu sûr ?</b><p class="hint">Tu as déjà ${live.length} dramas. Ton compte n'a pas d'e-mail : si ce navigateur est vidé ou si tu changes de téléphone, seule ta clé de récupération permet de tout retrouver.</p><div class="row"><button type="button" class="btn small jade" data-keyok>Oui, je l'ai gardée</button><button type="button" class="btn small ghost" data-newkey>Créer une nouvelle clé</button></div></div>`;
   // petit bilan
   const vus = live.filter(n => n.status === "vu"), eps = live.reduce((t, n) => t + (n.status === "vu" ? (n.drama?.episodes || n.ep || 0) : (n.ep || 0)), 0), notes = vus.map(avgOf).filter(x => x != null);
   html += `<div class="lkpis"><div><b>${eps.toLocaleString("fr-FR")}</b><small>épisodes vus</small></div>${(() => { const w = watchTime(live); return `<div><b>${w.v}</b><small>${w.l}</small></div>`; })()}<div><b>${notes.length ? fmt(notes.reduce((a, b) => a + b, 0) / notes.length) : "–"}</b><small>ma moyenne</small></div></div>`;
@@ -1103,6 +1105,7 @@ function renderPlus() {
   h += `<div class="card"><h3>Mes données</h3><p class="hint">Tes notes t'appartiennent : télécharge-les quand tu veux (JSON pour les restaurer, CSV pour un tableur).</p><div class="row"><button type="button" class="btn small ghost" data-export>Sauvegarde (JSON)</button><button type="button" class="btn small ghost" data-csv>Tableau (CSV)</button><button type="button" class="btn small ghost" data-restore>Restaurer une sauvegarde</button></div><input type="file" id="restoreF" accept=".json,application/json" hidden></div>`;
   h += `<div class="card"><h3>Importer des dramas</h3><p class="hint">Depuis un tableau CSV (avec une colonne « Titre »), une simple liste de titres (un par ligne) ou une ancienne sauvegarde Drama notes. Tu vérifies chaque drama retrouvé avant l'import.</p><button type="button" class="btn small gold" data-import>Choisir un fichier</button><input type="file" id="importF" accept=".json,.csv,.txt,application/json,text/csv,text/plain" hidden></div>`;
   if (v2()) h += `<div class="card"><h3>Corbeille${trash.length ? ` · ${trash.length}` : ""}</h3>${trash.length ? `<ul class="list">${trash.map(n => `<li><div class="item norank">${poster(n.drama)}<span><span class="t">${esc(n.drama?.title)}</span><span class="s">Mis à la corbeille le ${new Date(n.extra.trashed_at).toLocaleDateString("fr-FR")}</span></span><span class="row" style="gap:4px"><button type="button" class="btn small ghost" data-untrash="${n.tmdb_id}">Restaurer</button><button type="button" class="btn link small" data-purge="${n.tmdb_id}">Supprimer</button></span></div></li>`).join("")}</ul>` : `<p class="hint">Vide. Un drama retiré de ta liste y reste jusqu'à ce que tu le supprimes pour de bon.</p>`}</div>`;
+  if (secureOn()) h += `<div class="card" id="secCard"><h3>Sécuriser mon compte</h3>${secureBody("plus")}</div>`;
   h += `<div class="card"><h3>Mon compte</h3><div class="row"><button type="button" class="btn small ghost" data-logout>Quitter ce compte sur cet appareil</button></div><div class="row" style="margin-top:10px"><button type="button" class="btn link" data-delacc>Supprimer mon compte</button></div></div>`;
   h += `<div class="card"><h3>À propos</h3><p><a href="#accueil">Voir la page d'accueil</a></p><div class="tmdb"><img src="/icons/tmdb.svg" alt="TMDB" data-tmdblogo><p class="hint">This product uses the TMDB API but is not endorsed or certified by TMDB. Titres, affiches, épisodes et plateformes viennent de The Movie Database.</p></div><p class="hint"><a href="/confidentialite.html">Confidentialité</a> · <a href="/mentions-legales.html">Mentions légales</a></p></div></div>`;
   $("v-plus").innerHTML = h;
@@ -1324,7 +1327,7 @@ document.addEventListener("click", async e => {
   if (ds.cdel) { e.preventDefault(); const c = customCrit().find(x => x[0] === ds.cdel); if (!(await ask(`Supprimer « ${c?.[1]} » ?`, "Le critère disparaît de tes fiches. Les notes déjà données dessus restent dans tes moyennes.", "Supprimer"))) return;
     try { const custom = (S.meta.custom || []).filter(x => x.k !== ds.cdel), extras = (S.meta.extras || []).filter(x => x !== ds.cdel); S.meta = await act(() => API.saveMeta({ custom, extras })); renderPlus(); } catch {} return; }
   if ("logout" in ds) {
-    if (!(await ask("Quitter ce compte ici ?", "Ton compte n'a pas d'e-mail : pour le retrouver ensuite, il te faudra ta clé de récupération. Sans elle, il sera perdu.", "J'ai ma clé, quitter"))) return;
+    { const id = ident(); const linked = id.email || id.google; if (!(await ask("Quitter ce compte ici ?", linked ? `Pour revenir, touche « J'ai déjà un compte » puis ${id.google ? "« Continuer avec Google »" : `« Recevoir un lien » avec ${id.email}`}. Ta clé de récupération marche aussi.` : "Ton compte n'est relié à aucun e-mail : pour le retrouver ensuite, il te faudra ta clé de récupération. Sans elle, il sera perdu.", linked ? "Quitter" : "J'ai ma clé, quitter"))) return; }
     await API.signOut(); return;
   }
   if ("keyok" in ds) { store.set("dn-keyok-" + S.user.id, "1"); return renderList(); }
@@ -1498,19 +1501,28 @@ function showOnboard() {
   o.innerHTML = `<form class="card" id="obF"><h2>Bienvenue !</h2><label for="obName"><b>Ton prénom</b> (c'est ce que verront tes ami·es)</label><input id="obName" class="search" maxlength="40" value="${esc(S.profile?.name)}" autocomplete="given-name"><label class="ok"><input type="checkbox" id="obOk"><span>J'ai lu la <a href="/confidentialite.html" target="_blank">politique de confidentialité</a> et j'accepte que mes notes soient enregistrées pour faire marcher l'appli.</span></label><p class="hint bad" id="obMsg" role="status"></p><button class="btn" style="width:100%">C'est parti</button></form><form class="card" id="obRec" novalidate><details><summary><b>J'ai déjà un compte (clé de récupération)</b></summary><label for="obKey" class="hint">Ta clé, par exemple K7PQ-2MXA-9RTB-HW4C</label><div class="row"><input id="obKey" class="search" style="flex:1;min-width:0;margin:0" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn small">Retrouver</button></div><p class="hint" id="obKeyMsg" role="status"></p></details></form>`;
   const sn = store.get("dn-pending-name"); if (sn && store.get("dn-pending-code")) $("obF").querySelector("h2").insertAdjacentHTML("afterend", `<p class="hint">Tu vas rejoindre le salon « ${esc(sn)} ».</p>`);
   $("obRec").addEventListener("submit", e => recoverFrom(e, "obKey", "obKeyMsg"));
+  if (secureOn()) $("obRec").insertAdjacentHTML("afterend", signInOptions());
   $("obF").addEventListener("submit", async e => {
     e.preventDefault(); const n = $("obName").value.trim();
     if (!n || !$("obOk").checked) { $("obMsg").textContent = !n ? "Indique ton prénom." : "Coche la case pour continuer."; return; }
-    try { S.profile = await API.saveProfile({ name: n.slice(0, 40), consent_at: new Date().toISOString() }); S.names.set(S.user.id, S.profile.name); const key = await API.newKey(); showKey(key, startApp); }
+    try { S.profile = await API.saveProfile({ name: n.slice(0, 40), consent_at: new Date().toISOString() }); S.names.set(S.user.id, S.profile.name); const key = await API.newKey(); showKey(key, () => offerSecure(startApp)); }
     catch (err) { $("obMsg").textContent = err.message; }
   });
 }
 async function startApp() {
-  unboot(); store.set("dn-pending-name", null); $("landing").hidden = true; $("onboard").hidden = true; $("app").hidden = false;
+  unboot(); store.set("dn-pending-name", null); $("landing").hidden = true; if ($("recDlg").open) $("recDlg").close(); $("onboard").hidden = true; $("app").hidden = false;
   const code = store.get("dn-pending-code");
   if (code) { store.set("dn-pending-code", null); try { await joinCode(code); } catch {} }
   render();
   if (await flushUnsent()) { render(); toast("Des notes pas encore envoyées viennent d'être enregistrées."); }
+  const ret = sessionStorage.getItem("dn-authret");
+  if (ret) {
+    sessionStorage.removeItem("dn-authret");
+    const err = /error_description=([^&]+)/.exec(ret);
+    if (err) toast("Le lien n'a pas marché : " + decodeURIComponent(err[1].replace(/\+/g, " ")) + ". Réessaie depuis Plus.");
+    else { try { const u = await API.refreshUser(); if (u) S.user = u; } catch {} const id = ident(); if (id.email || id.google) { toast("Ton compte est maintenant sécurisé ✓"); render(); } }
+    if (/access_token|error/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search.replace(/[?&]code=[^&]*/, "") + "#" + view());
+  }
 }
 // Après « Quitter ce compte » ou « Supprimer mon compte » : rien de l'ancien compte ne reste à l'écran.
 function resetSignedOut() {
@@ -1526,13 +1538,81 @@ function resetSignedOut() {
 }
 async function onUser(u, force) {
   if (busy) return;
-  if (!force && u?.id === S.user?.id && S.loaded) return;
+  if (!force && u?.id === S.user?.id && S.loaded) { if (u) S.user = { ...S.user, ...u }; if (view() === "plus" || view() === "liste") render(); return; }
   S.user = u; S.loaded = false;
   if (!u) { resetSignedOut(); return; }
   try { await loadAll(); }
   catch (e) { unboot(); $("app").hidden = true; $("onboard").hidden = true; $("landing").hidden = false; $("loginMsg").textContent = "Impossible de charger tes données : " + e.message; $("loginMsg").className = "hint bad"; return; }
   if (!S.profile?.consent_at) showOnboard(); else { if (store.get("dn-recovered")) { store.set("dn-recovered", null); setTimeout(() => toast(`Bon retour, ${firstName(S.profile.name)} ! Ton compte est retrouvé.`), 300); } startApp(); }
 }
+
+// ---------- Sécuriser son compte (facultatif) : e-mail ou Google ----------
+// On le propose (c'est le moyen le plus sûr de retrouver son compte), sans jamais l'imposer : la clé suffit.
+const GICON = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"/></svg>`;
+function secureOn() { const m = API.authMethods(); return m.email || m.google; }
+function ident() { try { return API.identity(S.user); } catch { return { anon: true }; } }
+function secureBody(ctx) {
+  const m = API.authMethods(), id = ident();
+  if (id.email || id.google) return `<p class="secok">✓ Ton compte est relié ${[id.google ? "à Google" : "", id.email ? `à <b>${esc(id.email)}</b>` : ""].filter(Boolean).join(" et ")}. Sur un autre téléphone : « J'ai déjà un compte », puis ${id.google ? "« Continuer avec Google »" : "« Recevoir un lien »"}.</p>`
+    + (m.google && !id.google ? `<div class="row"><button type="button" class="btn small ghost gbtn" data-linkgoogle>${GICON}Relier aussi Google</button></div>` : "");
+  return `<p>${ctx === "onboard" ? "" : "Aujourd'hui, seule ta clé de récupération permet de retrouver ton compte. "}<b>Le moyen le plus sûr</b> de le retrouver si tu changes de téléphone ou perds ta clé : le relier à ${m.google && m.email ? "ton e-mail ou à Google" : m.google ? "Google" : "ton e-mail"}. C'est facultatif, et tes notes restent secrètes.</p>`
+    + (id.pending ? `<p class="hint">Lien envoyé à <b>${esc(id.pending)}</b> : ouvre-le pour terminer.</p>` : "")
+    + (m.google ? `<button type="button" class="btn gbtn" data-linkgoogle>${GICON}Continuer avec Google</button>` : "")
+    + (m.email ? `<form class="secF lrow" novalidate><input type="email" class="search" name="secEmail" autocomplete="email" placeholder="ton.adresse@mail.com" aria-label="Ton adresse e-mail"><button class="btn">Relier</button></form>` : "")
+    + `<p class="hint secMsg" role="status"></p>`
+    + (ctx === "onboard" ? `<button type="button" class="btn link" data-seclater>Plus tard, ma clé me suffit</button>` : "");
+}
+// Après la clé de récupération, à l'inscription : une seule proposition, qu'on peut passer.
+function offerSecure(then) {
+  if (!secureOn()) return then();
+  const o = $("onboard"); o.hidden = false; $("landing").hidden = true; $("app").hidden = true;
+  o.innerHTML = `<div class="card" id="secCard"><h2>Sécurise ton compte</h2>${secureBody("onboard")}</div>`;
+  const later = o.querySelector("[data-seclater]"); if (!later) { o.hidden = true; return then(); }
+  later.onclick = () => { store.set("dn-secure-later", Date.now()); o.hidden = true; then(); };
+}
+// Rappel discret dans Mes dramas pour les comptes non reliés (au plus une fois par mois, à partir de 3 dramas).
+function secureNudge() {
+  if (!secureOn() || API.demo && !S.user) return "";
+  const id = ident(); if (id.email || id.google || S.notes.size < 3) return "";
+  if (Date.now() - Number(store.get("dn-secure-later") || 0) < 30 * 864e5) return "";
+  return `<div class="card nudge" id="secNudge"><b>Ne perds jamais tes notes</b><p>Relie ton compte à ${API.authMethods().google ? "Google ou à ton e-mail" : "ton e-mail"} : c'est le moyen le plus sûr de le retrouver. Facultatif.</p><div class="row"><button type="button" class="btn small" data-gosecure>Sécuriser</button><button type="button" class="btn small ghost" data-seclater>Plus tard</button></div></div>`;
+}
+async function secAct(btn, fn, okMsg) {
+  const msg = btn.closest(".altsign, #secCard")?.querySelector(".secMsg");
+  btn.disabled = true; if (msg) { msg.textContent = "Un instant…"; msg.className = (msg.className.replace(/\bbad\b/, "")).trim(); }
+  try { await fn(); if (msg && okMsg) msg.textContent = okMsg; }
+  catch (e) { if (msg) { msg.textContent = e.message; msg.classList.add("bad"); } else toast(e.message); }
+  btn.disabled = false;
+}
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-linkgoogle],[data-signgoogle],[data-gosecure],[data-seclater]"); if (!t) return;
+  if ("linkgoogle" in t.dataset) secAct(t, () => API.linkGoogle(), API.demo ? "Démo : Google relié." : "Ouverture de Google…").then(() => { if (API.demo) { S.user = { ...S.user }; render(); } });
+  if ("signgoogle" in t.dataset) { busy = false; secAct(t, () => API.signInGoogle(), "Ouverture de Google…"); }
+  if ("gosecure" in t.dataset) { location.hash = "plus"; setTimeout(() => $("secCard")?.scrollIntoView({ behavior: "smooth", block: "center" }), 150); }
+  if ("seclater" in t.dataset && t.closest("#secNudge")) { store.set("dn-secure-later", Date.now()); $("secNudge")?.remove(); }
+});
+document.addEventListener("submit", e => {
+  const f = e.target;
+  if (f.classList.contains("secF")) {
+    e.preventDefault(); const v = f.elements.secEmail.value.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { const m = f.parentElement.querySelector(".secMsg"); m.textContent = "Cette adresse e-mail n'est pas valide."; m.classList.add("bad"); return; }
+    secAct(f.querySelector("button"), () => API.linkEmail(v), API.demo ? "Démo : e-mail relié." : `C'est presque fini : ouvre le lien envoyé à ${v} (pense aux spams). Tu peux continuer en attendant.`).then(async () => { if (API.demo) { render(); return; } try { const u = await API.refreshUser(); if (u) S.user = u; } catch {} });
+  }
+  if (f.classList.contains("mailF")) {
+    e.preventDefault(); const v = f.elements.mailIn.value.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { const m = f.parentElement.querySelector(".secMsg"); m.textContent = "Cette adresse e-mail n'est pas valide."; m.classList.add("bad"); return; }
+    secAct(f.querySelector("button"), () => API.signInEmail(v), API.demo ? "" : `Lien envoyé à ${v} : ouvre-le sur ce téléphone pour retrouver ton compte (pense aux spams).`);
+  }
+});
+// Connexion sur un autre appareil : options ajoutées sous la clé de récupération.
+function signInOptions() {
+  const m = API.authMethods(); if (!m.email && !m.google) return "";
+  return `<div class="altsign"><p class="hint">Ou, si ton compte est relié :</p>`
+    + (m.google ? `<button type="button" class="btn gbtn" data-signgoogle>${GICON}Continuer avec Google</button>` : "")
+    + (m.email ? `<form class="mailF lrow" novalidate><input type="email" class="search" name="mailIn" autocomplete="email" placeholder="ton.adresse@mail.com" aria-label="Ton adresse e-mail"><button class="btn">Recevoir un lien</button></form>` : "")
+    + `<p class="hint secMsg" role="status"></p></div>`;
+}
+if (secureOn()) { $("recForm").insertAdjacentHTML("afterend", signInOptions()); }
 
 // ---------- journal des erreurs (version 9) ----------
 // Les plantages de l'appli sont envoyés (message, endroit, navigateur) pour être corrigés avant qu'on nous les signale.

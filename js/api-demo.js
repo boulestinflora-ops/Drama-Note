@@ -161,6 +161,13 @@
       if (!S.members.some(m => m.salon_id === sid && m.user_id === who)) S.members.push({ salon_id: sid, user_id: who, joined_at: now(), added_by: me() });
       save(); return wait(S.profiles[who]?.name || "Ton ami·e");
     },
+    authMethods() { return { email: true, google: true }; },
+    identity() { const u = S.users[me()] || {}; return { anon: !u.linkedEmail && !u.google, email: u.linkedEmail || null, pending: null, google: !!u.google }; },
+    async linkEmail(email) { need(); const e = String(email).trim().toLowerCase(); if (Object.entries(S.users).some(([id, x]) => id !== me() && x.linkedEmail === e)) throw new Error("Cet e-mail ou ce compte Google est déjà relié à un autre compte Watch & Note. Pour l'ouvrir : « J'ai déjà un compte »."); S.users[me()] = { ...S.users[me()], linkedEmail: e }; save(); return wait(); },
+    async linkGoogle() { need(); S.users[me()] = { ...S.users[me()], google: true }; save(); setTimeout(() => authCb({ id: me() }), 30); return wait(); },
+    async signInEmail(email) { const e = String(email).trim().toLowerCase(), id = Object.keys(S.users).find(k => S.users[k].linkedEmail === e); if (!id) throw new Error("Aucun compte n'est relié à cet e-mail. Utilise ta clé de récupération."); S.session = id; save(); setTimeout(() => authCb({ id }), 30); return wait(); },
+    async signInGoogle() { const id = Object.keys(S.users).find(k => S.users[k].google); if (!id) throw new Error("Aucun compte n'est relié à ce compte Google."); S.session = id; save(); setTimeout(() => authCb({ id }), 30); return wait(); },
+    async refreshUser() { return me() ? { id: me() } : null; },
     async checkSalon(c) { need(); const s = S.salons.find(x => x.invite_code === String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "")); return wait(s ? s.name : null); },
     async logError(e) { S.errors = [...(S.errors || []), { ...e, at: now() }].slice(-50); save(); },
     async createSalon(name) {

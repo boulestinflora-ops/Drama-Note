@@ -1,0 +1,60 @@
+"""Sécuriser son compte (mode démo) : proposition à l'inscription, Plus, rappel, reconnexion par e-mail et Google.
+python3 -m http.server 8770 &  puis : python3 tests/compte.py"""
+import asyncio, sys
+from playwright.async_api import async_playwright
+U = "http://localhost:8770"; fails = []
+def ok(c, m):
+    print(("✓ " if c else "✗ ") + m)
+    if not c: fails.append(m)
+async def signup(pg, name):
+    await pg.click("#startBtn"); await pg.wait_for_timeout(500)
+    await pg.fill("#obName", name); await pg.check("#obOk"); await pg.click("#obF button"); await pg.wait_for_timeout(600)
+    await pg.check("#keyOk"); await pg.click("#keyGo"); await pg.wait_for_timeout(500)
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(); ctx = await b.new_context(viewport={'width': 390, 'height': 844}); pg = await ctx.new_page()
+        errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        await pg.goto(U + "/?demo=1"); await pg.evaluate("localStorage.clear()"); await pg.goto(U + "/?demo=1"); await pg.wait_for_timeout(400)
+        await signup(pg, "Flora")
+        txt = await pg.text_content("#onboard")
+        ok("Sécurise ton compte" in txt and "Le moyen le plus sûr" in txt, "proposition après la clé, présentée comme le moyen le plus sûr")
+        ok(await pg.is_visible("[data-linkgoogle]") and await pg.is_visible(".secF input"), "Google et e-mail proposés")
+        ok(await pg.is_visible("[data-seclater]"), "on peut passer (facultatif)")
+        await pg.screenshot(path="/home/claude/pubtests/sec-onboard.png")
+        await pg.click("[data-seclater]"); await pg.wait_for_timeout(600)
+        ok(await pg.is_visible("#app"), "« Plus tard » mène à l'appli")
+        await pg.goto(U + "/?demo=1#plus"); await pg.wait_for_timeout(700)
+        ok(await pg.is_visible("#secCard"), "carte « Sécuriser mon compte » dans Plus")
+        await pg.fill("#secCard .secF input", "pas-un-mail"); await pg.click("#secCard .secF button"); await pg.wait_for_timeout(200)
+        ok("pas valide" in await pg.text_content("#secCard .secMsg"), "e-mail invalide refusé")
+        await pg.fill("#secCard .secF input", "flora@exemple.fr"); await pg.click("#secCard .secF button"); await pg.wait_for_timeout(600)
+        ok("relié" in await pg.text_content("#secCard"), "e-mail relié, état affiché")
+        await pg.screenshot(path="/home/claude/pubtests/sec-plus.png", full_page=False)
+        # une note, puis on quitte et on revient par e-mail
+        await pg.evaluate("DN_API.saveNote({tmdb_id:94796,drama:{title:'Crash Landing on You'},crit:{fem:9},global:null,status:'vu',ep:null,seen_at:null,extra:{}})"); await pg.wait_for_timeout(200)
+        await pg.click("[data-logout]"); await pg.wait_for_timeout(300)
+        ok("flora@exemple.fr" in await pg.text_content("#askDlg"), "« Quitter » explique comment revenir par e-mail")
+        await pg.click("#askDlg .btn:not(.ghost)"); await pg.wait_for_timeout(700)
+        await pg.click("#recOpen"); await pg.wait_for_timeout(300)
+        ok(await pg.is_visible("#recDlg .mailF"), "« J'ai déjà un compte » propose le lien par e-mail")
+        await pg.fill("#recDlg .mailF input", "inconnu@x.fr"); await pg.click("#recDlg .mailF button"); await pg.wait_for_timeout(400)
+        ok("Aucun compte" in await pg.text_content("#recDlg .secMsg"), "e-mail inconnu : message clair")
+        await pg.fill("#recDlg .mailF input", "flora@exemple.fr"); await pg.click("#recDlg .mailF button"); await pg.wait_for_timeout(1200)
+        ok(await pg.is_visible("#app") and not await pg.is_visible("#recDlg"), "compte retrouvé par e-mail")
+        n = await pg.evaluate("DN_API.__store().notes.filter(x=>x.user_id===DN_API.__store().session).length")
+        ok(n >= 1, f"les notes sont là ({n})")
+        # rappel discret pour un compte non relié avec 3 dramas
+        await pg.goto(U + "/?demo=1"); await pg.evaluate("localStorage.clear()"); await pg.goto(U + "/?demo=1"); await pg.wait_for_timeout(400)
+        await signup(pg, "Lea"); await pg.click("[data-seclater]"); await pg.wait_for_timeout(400)
+        await pg.evaluate("localStorage.removeItem('dn-secure-later')")
+        for i, t in enumerate([1, 2, 3]): await pg.evaluate(f"DN_API.saveNote({{tmdb_id:{t},drama:{{title:'D{t}'}},crit:{{}},global:null,status:'a_voir',ep:null,seen_at:null,extra:{{}}}})")
+        await pg.goto(U + "/?demo=1#liste"); await pg.reload(); await pg.wait_for_timeout(900)
+        ok(await pg.is_visible("#secNudge"), "rappel dans Mes dramas pour un compte non relié")
+        await pg.click("#secNudge [data-seclater]"); await pg.wait_for_timeout(200); await pg.reload(); await pg.wait_for_timeout(900)
+        ok(not await pg.is_visible("#secNudge"), "« Plus tard » le cache pour un mois")
+        await pg.goto(U + "/?demo=1#plus"); await pg.wait_for_timeout(600); await pg.click("#secCard [data-linkgoogle]"); await pg.wait_for_timeout(700)
+        ok("Google" in await pg.text_content("#secCard") and "relié" in await pg.text_content("#secCard"), "Google relié (démo)")
+        ok(not errs, "aucune erreur JavaScript " + "; ".join(errs[:3]))
+        await b.close()
+    print("ÉCHECS :", len(fails)); sys.exit(1 if fails else 0)
+asyncio.run(main())

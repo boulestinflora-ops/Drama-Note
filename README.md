@@ -32,3 +32,14 @@ Version 3 : couper le mode pari demande l'accord de toutes les membres ; les tie
 
 Tests : `python3 -m http.server 8770` dans ce dossier, puis `python3 tests/ui.py`, `python3 tests/ui2.py` et `python3 tests/ui3.py` (mode démo) ;
 `python3 tests/rls_test.py` (règles de sécurité, sur un Postgres local).
+
+## Relier son compte (e-mail ou Google) — facultatif pour les personnes
+
+L'appli propose de relier son compte à un e-mail ou à Google (« le moyen le plus sûr de le retrouver »), sans l'imposer.
+Tant que `auth` vaut `false` dans `js/config.js`, rien n'apparaît. À régler une fois, dans cet ordre :
+
+1. **Supabase › Authentication › Sign In / Providers** : activer « Allow manual linking » (nécessaire pour relier un compte sans e-mail).
+2. **Supabase › Authentication › URL Configuration** : Site URL = `https://drama-note.vercel.app`, et ajouter `https://drama-note.vercel.app/**` aux Redirect URLs.
+3. **E-mail** : le serveur d'e-mails inclus dans Supabase n'envoie qu'aux membres de l'équipe. Il faut un service d'envoi (ex. Brevo, gratuit jusqu'à 300 e-mails par jour) et ses réglages SMTP dans Supabase › Authentication › Emails › SMTP Settings.
+4. **Google** : créer un « ID client OAuth » (type Application Web) dans Google Cloud Console, avec comme URI de redirection autorisée `https://kfvxohbmgkkjvkqzuhog.supabase.co/auth/v1/callback`, puis coller l'ID et le secret dans Supabase › Authentication › Providers › Google.
+5. Passer `auth: { email: true, google: true }` (ou seulement celui qui est prêt) dans `js/config.js`, et compléter la page de confidentialité.

@@ -23,6 +23,16 @@
       out.push(...data); if (data.length < 1000) return out;
     }
   }
+  // Messages clairs pour les erreurs de connexion par e-mail ou Google.
+  function authFail(error, signIn) {
+    if (!error) return; const m = String(error.message || "") + " " + (error.code || "");
+    if (/already|exists|registered/i.test(m)) throw new Error(signIn ? "Impossible d'envoyer le lien pour le moment." : "Cet e-mail ou ce compte Google est déjà relié à un autre compte Watch & Note. Pour l'ouvrir : « J'ai déjà un compte ».");
+    if (/signups not allowed|not found|otp_disabled/i.test(m)) throw new Error("Aucun compte n'est relié à cet e-mail. Utilise ta clé de récupération.");
+    if (/invalid.*email|email.*invalid|validate email/i.test(m)) throw new Error("Cette adresse e-mail n'est pas valide.");
+    if (/rate|too many|seconds/i.test(m)) throw new Error("Trop de demandes : réessaie dans quelques minutes.");
+    if (/not enabled|unsupported provider|manual linking/i.test(m)) throw new Error("Ce moyen de connexion n'est pas encore disponible.");
+    throw new Error("Ça n'a pas marché : " + (error.message || "erreur inconnue") + ".");
+  }
   const one = async q => { const { data, error } = await q; fail(error); return data; };
 
   window.DN_API = {
@@ -42,6 +52,17 @@
       const ok = await one(sb.rpc("recover_account", { p_key: key }));
       if (!ok) throw new Error("Cette clé ne correspond à aucun compte. Vérifie-la (16 lettres et chiffres).");
     },
+    // Relier le compte (facultatif) à un e-mail ou à Google, et se reconnecter ainsi sur un autre appareil.
+    authMethods() { const a = (window.DN_CONFIG && window.DN_CONFIG.auth) || {}; return { email: !!a.email, google: !!a.google }; },
+    identity(u) {
+      const ids = (u && u.identities) || [];
+      return { anon: !!(u && u.is_anonymous), email: (u && !u.is_anonymous && u.email) || null, pending: (u && u.new_email) || null, google: ids.some(i => i.provider === "google") };
+    },
+    async linkEmail(email) { const { error } = await sb.auth.updateUser({ email }, { emailRedirectTo: location.origin + "/" }); authFail(error); },
+    async linkGoogle() { const { error } = await sb.auth.linkIdentity({ provider: "google", options: { redirectTo: location.origin + "/#plus" } }); authFail(error); },
+    async signInEmail(email) { const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + "/" } }); authFail(error, true); },
+    async signInGoogle() { const { error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + "/" } }); authFail(error); },
+    async refreshUser() { const { data } = await sb.auth.getUser(); return data.user || null; },
     async newKey() { return one(sb.rpc("new_recovery_key")); },
     async hasKey() { return one(sb.rpc("has_recovery_key")); },
     async signOut() { await sb.auth.signOut(); uid = null; ver = 0; },

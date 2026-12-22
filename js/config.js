@@ -4,4 +4,6 @@
 window.DN_CONFIG = {
   supabaseUrl: "https://kfvxohbmgkkjvkqzuhog.supabase.co",       // ex. : "https://abcdefghijkl.supabase.co"
   supabaseAnonKey: "sb_publishable_JRGzzIxmBZvoI0i7RC0Ucw_5n2En36y",   // la clé « anon » / « publishable » (Project Settings › API)
+  // Relier son compte (facultatif) : à passer à true une fois le service réglé dans Supabase (voir README, « Relier son compte »).
+  auth: { email: false, google: false },
 };

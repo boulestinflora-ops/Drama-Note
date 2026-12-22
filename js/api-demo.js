@@ -96,7 +96,7 @@
         published: S.published.filter(p => canSee(u, p)),
         guesses: S.guesses.filter(g => g.user_id === u || g.target_id === u),
         index: S.published.filter(p => shares(u, p.user_id)).map(p => ({ user_id: p.user_id, tmdb_id: p.tmdb_id, drama: p.drama, published_at: p.published_at })),
-        sharedTiers: (S.sharedTiers || []).filter(t => shares(u, t.user_id)).map(t => t.user_id === u ? t : { ...t, tiers: Object.fromEntries(Object.entries(t.tiers || {}).filter(([k]) => canSee(u, { user_id: t.user_id, tmdb_id: Number(k) }))) }), version: ({ "1": 1, "2": 2, "3": 3 })[localStorage.getItem("dn-demo-base")] || 8, progress: (S.progress || []).filter(r => r.user_id === u || S.members.some(m => m.user_id === r.user_id && S.members.some(x => x.salon_id === m.salon_id && x.user_id === u))), myCode: myCode(u), votes: (S.votes || []).filter(v => mySalons(u).includes(v.salon_id)),
+        sharedTiers: (S.sharedTiers || []).filter(t => shares(u, t.user_id)).map(t => t.user_id === u ? t : { ...t, tiers: Object.fromEntries(Object.entries(t.tiers || {}).filter(([k]) => canSee(u, { user_id: t.user_id, tmdb_id: Number(k) }))) }), version: ({ "1": 1, "2": 2, "3": 3 })[localStorage.getItem("dn-demo-base")] || 9, progress: (S.progress || []).filter(r => r.user_id === u || S.members.some(m => m.user_id === r.user_id && S.members.some(x => x.salon_id === m.salon_id && x.user_id === u))), myCode: myCode(u), votes: (S.votes || []).filter(v => mySalons(u).includes(v.salon_id)),
       });
     },
     async saveProfile(patch) { need(); flaky(); S.profiles[me()] = { ...S.profiles[me()], ...patch, id: me() }; save(); return wait(S.profiles[me()]); },
@@ -161,6 +161,8 @@
       if (!S.members.some(m => m.salon_id === sid && m.user_id === who)) S.members.push({ salon_id: sid, user_id: who, joined_at: now(), added_by: me() });
       save(); return wait(S.profiles[who]?.name || "Ton ami·e");
     },
+    async checkSalon(c) { need(); const s = S.salons.find(x => x.invite_code === String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "")); return wait(s ? s.name : null); },
+    async logError(e) { S.errors = [...(S.errors || []), { ...e, at: now() }].slice(-50); save(); },
     async createSalon(name) {
       need(); flaky(); const s = { id: "s-" + Math.random().toString(36).slice(2, 9), name: (name || "Mon salon").trim().slice(0, 40) || "Mon salon", invite_code: code(), owner_id: me(), bet_mode: true, created_at: now() };
       S.salons.push(s); S.members.push({ salon_id: s.id, user_id: me(), joined_at: now() }); save(); return wait(s);

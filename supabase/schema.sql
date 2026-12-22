@@ -797,3 +797,57 @@ $$;
 revoke execute on function public.remove_member(uuid, uuid), public.salon_podium(uuid) from public, anon;
 grant execute on function public.remove_member(uuid, uuid), public.salon_podium(uuid) to authenticated;
 create or replace function public.dn_version() returns integer language sql immutable set search_path = public as $$ select 8 $$;
+
+-- =====================================================================
+-- Version 9 (décembre 2026) : vérifier une clé de salon avant l'inscription ; journal des erreurs de l'appli.
+-- Tout ce qui suit peut être recollé sans risque.
+-- =====================================================================
+-- Vérifie une clé sans rejoindre : renvoie le nom du salon, ou rien. Compte comme un essai (15 par heure).
+create or replace function public.check_salon(p_code text) returns text
+language plpgsql security definer set search_path = public as $$
+declare n text;
+begin
+  if auth.uid() is null then raise exception 'Connexion requise.'; end if;
+  if (select count(*) from public.join_attempts where user_id = auth.uid() and at > now() - interval '1 hour') >= 15 then
+    raise exception 'Trop d''essais : réessaie dans une heure.';
+  end if;
+  insert into public.join_attempts(user_id) values (auth.uid());
+  select name into n from public.salons where invite_code = upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+  return n;
+end $$;
+revoke all on function public.check_salon(text) from public, anon;
+grant execute on function public.check_salon(text) to authenticated;
+
+-- Journal des erreurs : l'appli y écrit ses plantages (message, endroit, navigateur). Personne ne le lit depuis l'appli.
+create table if not exists public.client_errors (
+  id      bigint generated always as identity primary key,
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  at      timestamptz not null default now(),
+  msg     text not null check (length(msg) <= 500),
+  src     text check (length(src) <= 300),
+  ua      text check (length(ua) <= 200),
+  ver     text check (length(ver) <= 20)
+);
+create index if not exists client_errors_user_at on public.client_errors(user_id, at);
+alter table public.client_errors enable row level security;
+drop policy if exists errors_insert on public.client_errors;
+create policy errors_insert on public.client_errors for insert to authenticated with check (user_id = (select auth.uid()));
+revoke all on public.client_errors from anon;
+revoke select, update, delete on public.client_errors from authenticated;
+-- Au plus 30 erreurs par personne et par heure : au-delà, on les ignore sans rien casser.
+create or replace function public.client_errors_cap() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from public.client_errors where user_id = new.user_id and at > now() - interval '1 hour') >= 30 then return null; end if;
+  return new;
+end $$;
+drop trigger if exists client_errors_cap on public.client_errors;
+revoke all on function public.client_errors_cap() from public, anon, authenticated;
+create trigger client_errors_cap before insert on public.client_errors for each row execute function public.client_errors_cap();
+-- Les erreurs de plus de 90 jours sont effacées chaque nuit.
+do $$ begin
+  perform cron.unschedule('dn-errors-purge') where exists (select 1 from cron.job where jobname = 'dn-errors-purge');
+  perform cron.schedule('dn-errors-purge', '15 4 * * *', 'delete from public.client_errors where at < now() - interval ''90 days''');
+exception when others then raise notice 'Ménage des erreurs non programmé (pg_cron indisponible) : %', sqlerrm; end $$;
+
+create or replace function public.dn_version() returns integer language sql immutable set search_path = public as $$ select 9 $$;

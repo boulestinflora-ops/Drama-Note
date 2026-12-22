@@ -89,7 +89,7 @@ async function loadAll() {
 }
 async function refresh() {
   if (!S.user || document.querySelector("dialog[open]")) return;
-  try { await loadAll(); $("netbar").hidden = true; render(); } catch { $("netbar").textContent = "Hors ligne : les dernières données s'affichent."; $("netbar").hidden = false; }
+  try { await loadAll(); $("netbar").hidden = true; await flushUnsent(); render(); } catch { $("netbar").textContent = "Hors ligne : les dernières données s'affichent."; $("netbar").hidden = false; }
 }
 
 // ---------- navigation ----------
@@ -507,7 +507,7 @@ function paintFiche(msg) {
   if (st === "a_voir") {
     const friends = [...new Set(S.salons.flatMap(memberIds))].filter(u => u !== S.user.id).map(nameOf).filter(Boolean).slice(0, 4);
     const sugg = [...friends.map(f => `Conseillé par ${f}`), "Pour l'acteur·ice", "La bande-annonce", "Tout le monde en parle"];
-    h += `<div class="whyb"><label for="fWhy" class="q">Pourquoi je veux le voir <small>(facultatif)</small></label><input id="fWhy" class="search" maxlength="60" value="${esc(x.why || "")}" placeholder="Ex. : conseillé par Audrey"><div class="fchips">${sugg.map(w => `<button type="button" class="fchip" data-why="${esc(w)}" aria-pressed="${x.why === w}">${esc(w)}</button>`).join("")}</div>${(d.platforms || []).length ? `<p class="hint">Disponible sur ${d.platforms.map(esc).join(", ")}.</p>` : ""}<button type="button" class="btn gold wide" data-st="en_cours">Je commence</button></div>`;
+    h += `<div class="whyb"><label for="fWhy" class="q">Pourquoi je veux le voir <small>(facultatif)</small></label><input id="fWhy" class="search" maxlength="60" value="${esc(x.why || "")}" placeholder="Ex. : conseillé par une amie"><div class="fchips">${sugg.map(w => `<button type="button" class="fchip" data-why="${esc(w)}" aria-pressed="${x.why === w}">${esc(w)}</button>`).join("")}</div>${(d.platforms || []).length ? `<p class="hint">Disponible sur ${d.platforms.map(esc).join(", ")}.</p>` : ""}<button type="button" class="btn gold wide" data-st="en_cours">Je commence</button></div>`;
   }
   if (st === "abandon" && x.abandon_at) h += `<p class="hint">Abandonné le ${new Date(x.abandon_at).toLocaleDateString("fr-FR")}${F.ep ? `, à l'épisode ${F.ep}` : ""}.</p>`;
   if (st === "en_cours" || st === "pause") {
@@ -547,14 +547,34 @@ function setCrit(k, v) {
   else if (k === "epnote") { const x = F.extra.eps = { ...(F.extra.eps || {}) }; const e = { ...(x[F.ep] || {}) }; if (v == null) delete e.n; else e.n = v; if (Object.keys(e).length) x[F.ep] = e; else delete x[F.ep]; }
   else { F.crit = { ...(F.crit || {}) }; if (v == null) delete F.crit[k]; else F.crit[k] = v; }
 }
+// Enregistrement sûr : chaque changement de fiche est d'abord gardé dans ce navigateur (« dn-unsent »),
+// puis envoyé. Si l'appli est fermée ou le réseau coupé avant l'envoi, il repart à la prochaine ouverture.
+const UNSENT = "dn-unsent";
+function unsentAll() { try { return JSON.parse(localStorage.getItem(UNSENT) || "{}") || {}; } catch { return {}; } }
+function unsentPut(row) { if (!S.user) return; try { const u = unsentAll(); u[S.user.id + ":" + row.tmdb_id] = { row, at: Date.now() }; localStorage.setItem(UNSENT, JSON.stringify(u)); } catch {} }
+function unsentDrop(row, at) { if (!S.user) return; try { const u = unsentAll(), k = S.user.id + ":" + row.tmdb_id; if (u[k] && (!at || u[k].at <= at)) { delete u[k]; localStorage.setItem(UNSENT, JSON.stringify(u)); } } catch {} }
+async function flushUnsent() {
+  if (!S.user) return 0; const u = unsentAll(), mine = Object.entries(u).filter(([k]) => k.startsWith(S.user.id + ":")); let sent = 0;
+  for (const [, { row, at }] of mine) {
+    const cur = S.notes.get(row.tmdb_id);
+    if ((!cur && !row.drama?.title) || (cur?.updated_at && new Date(cur.updated_at).getTime() > at)) { unsentDrop(row, at); continue; }   // déjà plus récent ailleurs
+    try { await saveNote(row); unsentDrop(row, at); sent++; } catch { break; }
+  }
+  return sent;
+}
+// L'appli passe en arrière-plan ou se ferme : on envoie tout de suite ce qui attendait.
+function flushNow() { if (saveT) { clearTimeout(saveT); saveT = null; if (F && !F.isNew) saving = doSave(); } }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushNow(); });
+window.addEventListener("pagehide", flushNow);
 function queueSave() {
+  if (F && !F.isNew) unsentPut(clean(F));
   $("fSave") && ($("fSave").textContent = "Enregistrement…", $("fSave").className = "savest");
   clearTimeout(saveT);
   saveT = setTimeout(() => { saveT = null; saving = doSave(); }, 450);
 }
 async function doSave() {
-  const row = clean(F);
-  try { await saveNote(row); if ($("fSave")) { $("fSave").textContent = "Enregistré ✓"; } if (!$("fiche").open) render(); }
+  const row = clean(F), at = Date.now();
+  try { await saveNote(row); unsentDrop(row, at); if ($("fSave")) { $("fSave").textContent = "Enregistré ✓"; } if (!$("fiche").open) render(); }
   catch (e) { if ($("fSave")) { $("fSave").innerHTML = `Pas enregistré : ${esc(e.message)} <button type="button" class="btn link" data-resave>Réessayer</button>`; $("fSave").className = "savest bad"; } else toast("Une note n'a pas été enregistrée : " + e.message, () => openFiche(row.tmdb_id), "Ouvrir"); }
 }
 $("fiche").addEventListener("input", e => {
@@ -643,7 +663,7 @@ $("fiche").addEventListener("close", async () => { if (!F) return; if (saveT) { 
 
 // ---------- Ajouter (recherche TMDB) ----------
 let qT = null, qSeq = 0;
-function openAdd(q = "") { $("aQ").value = q; $("aRes").innerHTML = ""; $("aMsg").textContent = "Tape au moins deux lettres."; $("addDlg").showModal(); $("aQ").focus(); if (q) $("aQ").dispatchEvent(new Event("input")); }
+function openAdd(q = "") { if (typeof q !== "string") q = ""; $("aQ").value = q; $("aRes").innerHTML = ""; $("aMsg").textContent = "Tape au moins deux lettres."; $("addDlg").showModal(); $("aQ").focus(); if (q) $("aQ").dispatchEvent(new Event("input")); }
 $("aQ").addEventListener("input", () => {
   clearTimeout(qT); const q = $("aQ").value.trim();
   if (q.length < 2) { $("aRes").innerHTML = ""; $("aMsg").textContent = "Tape au moins deux lettres."; return; }
@@ -1081,7 +1101,7 @@ function renderPlus() {
     + (v2() ? (cust.length < 6 ? `<form class="field" id="critF"><label for="critN">Créer ton propre critère</label><div class="row"><input id="critN" maxlength="24" placeholder="Ex. : Bromance" style="flex:1"><button class="btn small">Créer</button></div><input id="critD" maxlength="80" placeholder="En une phrase, ce que tu notes (facultatif)" class="search" style="margin-top:6px"></form>` : `<p class="hint">Tu as déjà 6 critères à toi.</p>`) : NEED_V2) + `</div>`;
   h += `<div class="card"><h3>Ma clé de récupération</h3><p class="hint">C'est elle qui permet de retrouver ton compte sur un autre appareil. Perdue ? Crée-en une nouvelle : l'ancienne ne marchera plus.</p><button type="button" class="btn small gold" data-newkey>Créer une nouvelle clé</button></div>`;
   h += `<div class="card"><h3>Mes données</h3><p class="hint">Tes notes t'appartiennent : télécharge-les quand tu veux (JSON pour les restaurer, CSV pour un tableur).</p><div class="row"><button type="button" class="btn small ghost" data-export>Sauvegarde (JSON)</button><button type="button" class="btn small ghost" data-csv>Tableau (CSV)</button><button type="button" class="btn small ghost" data-restore>Restaurer une sauvegarde</button></div><input type="file" id="restoreF" accept=".json,application/json" hidden></div>`;
-  h += `<div class="card"><h3>Importer des dramas</h3><p class="hint">Depuis la version d'Audrey (sa sauvegarde JSON), un tableau CSV (avec une colonne « Titre ») ou une simple liste de titres, un par ligne. Tu vérifies chaque drama retrouvé avant l'import.</p><button type="button" class="btn small gold" data-import>Choisir un fichier</button><input type="file" id="importF" accept=".json,.csv,.txt,application/json,text/csv,text/plain" hidden></div>`;
+  h += `<div class="card"><h3>Importer des dramas</h3><p class="hint">Depuis un tableau CSV (avec une colonne « Titre »), une simple liste de titres (un par ligne) ou une ancienne sauvegarde Drama notes. Tu vérifies chaque drama retrouvé avant l'import.</p><button type="button" class="btn small gold" data-import>Choisir un fichier</button><input type="file" id="importF" accept=".json,.csv,.txt,application/json,text/csv,text/plain" hidden></div>`;
   if (v2()) h += `<div class="card"><h3>Corbeille${trash.length ? ` · ${trash.length}` : ""}</h3>${trash.length ? `<ul class="list">${trash.map(n => `<li><div class="item norank">${poster(n.drama)}<span><span class="t">${esc(n.drama?.title)}</span><span class="s">Mis à la corbeille le ${new Date(n.extra.trashed_at).toLocaleDateString("fr-FR")}</span></span><span class="row" style="gap:4px"><button type="button" class="btn small ghost" data-untrash="${n.tmdb_id}">Restaurer</button><button type="button" class="btn link small" data-purge="${n.tmdb_id}">Supprimer</button></span></div></li>`).join("")}</ul>` : `<p class="hint">Vide. Un drama retiré de ta liste y reste jusqu'à ce que tu le supprimes pour de bon.</p>`}</div>`;
   h += `<div class="card"><h3>Mon compte</h3><div class="row"><button type="button" class="btn small ghost" data-logout>Quitter ce compte sur cet appareil</button></div><div class="row" style="margin-top:10px"><button type="button" class="btn link" data-delacc>Supprimer mon compte</button></div></div>`;
   h += `<div class="card"><h3>À propos</h3><p><a href="#accueil">Voir la page d'accueil</a></p><div class="tmdb"><img src="/icons/tmdb.svg" alt="TMDB" data-tmdblogo><p class="hint">This product uses the TMDB API but is not endorsed or certified by TMDB. Titres, affiches, épisodes et plateformes viennent de The Movie Database.</p></div><p class="hint"><a href="/confidentialite.html">Confidentialité</a> · <a href="/mentions-legales.html">Mentions légales</a></p></div></div>`;
@@ -1186,7 +1206,7 @@ function importItems(name, text) {
       const extra = {}; if (Array.isArray(m.rewatches) && m.rewatches.length) extra.rewatches = m.rewatches.filter(r => r?.at).map(r => isoOf(r.at)); if (m.droppedAt) extra.abandon_at = isoOf(m.droppedAt);
       return { title: d.title, year: d.year || null, row: { crit, global: num(m.global) ? m.global : null, status: STAT.some(s => s[0] === m.status) ? m.status : "a_voir", ep: num(m.ep) ? m.ep : null, seen_at: isoOf(m.seenAt), extra } };
     });
-    return { kind: "la version d'Audrey", items, custom };
+    return { kind: "une ancienne sauvegarde Drama notes", items, custom };
   }
   if (data && Array.isArray(data.notes)) return { kind: "une sauvegarde Watch & Note", backup: data, items: [] };
   const rows = /\.(csv|tsv)$/i.test(name) || /[;,]/.test(text.split("\n")[0]) ? parseCsv(text) : null;
@@ -1320,7 +1340,7 @@ document.addEventListener("click", async e => {
     return;
   }
 });
-$("addBtn").addEventListener("click", openAdd);
+$("addBtn").addEventListener("click", () => openAdd());
 document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.("div.item[data-open]")) { e.preventDefault(); openFiche(e.target.dataset.open); } });
 // Code public : 8 caractères, affichés en deux blocs (XXXX-XXXX).
 const fmtCode = c => (c ? `${c.slice(0, 4)}-${c.slice(4)}` : "");
@@ -1434,7 +1454,21 @@ $("startBtn").addEventListener("click", async () => {
   if (S.user && S.loaded) { location.hash = "classement"; return; }
   const b = $("startBtn"), m = $("loginMsg"); b.disabled = true; m.textContent = "Création de ton compte…"; m.className = "hint";
   busy = true;
-  try { await API.start(); busy = false; await onUser(await API.user(), true); }
+  try {
+    if (!(await API.user())) await API.start();   // un compte déjà créé dans ce navigateur est réutilisé
+    // Clé de salon : on la vérifie avant d'aller plus loin, pour ne pas finir dans l'appli sans le salon.
+    const code = store.get("dn-pending-code");
+    if (code) {
+      let name; try { name = await API.checkSalon(code); } catch (e) { name = /essais/i.test(e.message) ? e : undefined; }
+      if (name === null || name instanceof Error) {
+        busy = false; b.disabled = false; store.set("dn-pending-code", null); m.textContent = "Ni e-mail ni mot de passe. Ton prénom suffit."; m.className = "";
+        $("kCode").value = code; $("kMsg").textContent = name instanceof Error ? name.message : `La clé ${code} ne correspond à aucun salon : vérifie-la avec la personne qui te l'a envoyée.`; $("kMsg").className = "hint bad";
+        $("keyDlg").showModal(); $("kCode").focus(); return;
+      }
+      if (name) store.set("dn-pending-name", name);
+    }
+    busy = false; await onUser(await API.user(), true);
+  }
   catch (err) { busy = false; m.textContent = err.message; m.className = "hint bad"; }
   b.disabled = false;
 });
@@ -1458,9 +1492,11 @@ function showKey(key, then) {
   $("keyDl").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([`Watch & Note · clé de récupération\n\n${key}\n\nPour retrouver ton compte : page d'accueil › « J'ai déjà un compte ».\nNe la donne à personne.\n`], { type: "text/plain" })); a.download = "drama-notes-cle.txt"; document.body.appendChild(a); a.click(); a.remove(); };
   $("keyGo").onclick = () => { if (!$("keyOk").checked) { $("keyMsg").textContent = "Coche la case une fois ta clé mise de côté."; return; } o.hidden = true; then(); };
 }
+function unboot() { document.documentElement.classList.remove("booting"); }
 function showOnboard() {
-  const o = $("onboard"); o.hidden = false; $("landing").hidden = true; $("app").hidden = true;
+  unboot(); const o = $("onboard"); o.hidden = false; $("landing").hidden = true; $("app").hidden = true;
   o.innerHTML = `<form class="card" id="obF"><h2>Bienvenue !</h2><label for="obName"><b>Ton prénom</b> (c'est ce que verront tes ami·es)</label><input id="obName" class="search" maxlength="40" value="${esc(S.profile?.name)}" autocomplete="given-name"><label class="ok"><input type="checkbox" id="obOk"><span>J'ai lu la <a href="/confidentialite.html" target="_blank">politique de confidentialité</a> et j'accepte que mes notes soient enregistrées pour faire marcher l'appli.</span></label><p class="hint bad" id="obMsg" role="status"></p><button class="btn" style="width:100%">C'est parti</button></form><form class="card" id="obRec" novalidate><details><summary><b>J'ai déjà un compte (clé de récupération)</b></summary><label for="obKey" class="hint">Ta clé, par exemple K7PQ-2MXA-9RTB-HW4C</label><div class="row"><input id="obKey" class="search" style="flex:1;min-width:0;margin:0" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn small">Retrouver</button></div><p class="hint" id="obKeyMsg" role="status"></p></details></form>`;
+  const sn = store.get("dn-pending-name"); if (sn && store.get("dn-pending-code")) $("obF").querySelector("h2").insertAdjacentHTML("afterend", `<p class="hint">Tu vas rejoindre le salon « ${esc(sn)} ».</p>`);
   $("obRec").addEventListener("submit", e => recoverFrom(e, "obKey", "obKeyMsg"));
   $("obF").addEventListener("submit", async e => {
     e.preventDefault(); const n = $("obName").value.trim();
@@ -1470,13 +1506,15 @@ function showOnboard() {
   });
 }
 async function startApp() {
-  $("landing").hidden = true; $("onboard").hidden = true; $("app").hidden = false;
+  unboot(); store.set("dn-pending-name", null); $("landing").hidden = true; $("onboard").hidden = true; $("app").hidden = false;
   const code = store.get("dn-pending-code");
   if (code) { store.set("dn-pending-code", null); try { await joinCode(code); } catch {} }
   render();
+  if (await flushUnsent()) { render(); toast("Des notes pas encore envoyées viennent d'être enregistrées."); }
 }
 // Après « Quitter ce compte » ou « Supprimer mon compte » : rien de l'ancien compte ne reste à l'écran.
 function resetSignedOut() {
+  unboot();
   S.notes = new Map(); S.published = []; S.guesses = []; S.index = []; S.salons = []; S.meta = { extras: [] }; S.profile = null;
   for (const d of document.querySelectorAll("dialog[open]")) d.close();
   $("app").hidden = true; $("onboard").hidden = true; $("onboard").innerHTML = ""; $("landing").hidden = false;
@@ -1492,8 +1530,23 @@ async function onUser(u, force) {
   S.user = u; S.loaded = false;
   if (!u) { resetSignedOut(); return; }
   try { await loadAll(); }
-  catch (e) { $("app").hidden = true; $("onboard").hidden = true; $("landing").hidden = false; $("loginMsg").textContent = "Impossible de charger tes données : " + e.message; $("loginMsg").className = "hint bad"; return; }
+  catch (e) { unboot(); $("app").hidden = true; $("onboard").hidden = true; $("landing").hidden = false; $("loginMsg").textContent = "Impossible de charger tes données : " + e.message; $("loginMsg").className = "hint bad"; return; }
   if (!S.profile?.consent_at) showOnboard(); else { if (store.get("dn-recovered")) { store.set("dn-recovered", null); setTimeout(() => toast(`Bon retour, ${firstName(S.profile.name)} ! Ton compte est retrouvé.`), 300); } startApp(); }
+}
+
+// ---------- journal des erreurs (version 9) ----------
+// Les plantages de l'appli sont envoyés (message, endroit, navigateur) pour être corrigés avant qu'on nous les signale.
+{
+  const seen = new Set(); let n = 0;
+  const report = (msg, src) => {
+    try {
+      msg = String(msg || "Erreur inconnue").slice(0, 500); if (!S.user || S.version < 9 || seen.has(msg) || n >= 10) return;
+      seen.add(msg); n++;
+      API.logError({ msg, src: String(src || "").slice(0, 300), ua: navigator.userAgent.slice(0, 200), ver: "v9" }).catch(() => {});
+    } catch {}
+  };
+  window.addEventListener("error", e => report(e.message, `${e.filename || ""}:${e.lineno || ""}:${e.colno || ""} ${location.hash}`));
+  window.addEventListener("unhandledrejection", e => report(e.reason?.message || e.reason, (e.reason?.stack || "").split("\n").slice(0, 3).join(" | ") + " " + location.hash));
 }
 
 // ---------- démarrage ----------

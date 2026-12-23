@@ -21,13 +21,46 @@ const statLabel = s => STAT.find(x => x[0] === s)?.[1] || "À voir";
 const totEps = n => n?.extra?.ep_total || n?.drama?.episodes || null;
 const avgOf = r => (r ? C.critAvg(r.crit, r.global) : null);
 const critAvgOnly = r => (r ? C.critAvg(r.crit) : null);   // moyenne des critères seuls (aide à la notation)
-const activeCrit = () => [...BASE, ...[...EXTRA, ...customCrit()].filter(x => (S.meta?.extras || []).includes(x[0]))];
-const critLabel = k => [...BASE, ...EXTRA, ...customCrit()].find(x => x[0] === k)?.[1] || k;
+// ---------- Univers : Dramas, Animés, Séries ----------
+// Une seule appli : chaque univers a ses couleurs, ses mots, ses critères, sa liste, son classement et ses stats. Le jeu du salon reste commun.
+const UNIS = {
+  drama: { label: "Dramas", sing: "Drama", tag: "드라마", one: "drama", un: "un drama", many: "dramas", mine: "Mes dramas", brand: "워치 앤 노트", lang: "ko", wm: "드라마" },
+  anime: { label: "Animés", sing: "Animé", tag: "アニメ", one: "animé", un: "un animé", many: "animés", mine: "Mes animés", brand: "ウォッチ＆ノート", lang: "ja", wm: "アニメ" },
+  serie: { label: "Séries", sing: "Série", tag: "▶", one: "série", un: "une série", many: "séries", mine: "Mes séries", brand: "▶ Séries", lang: "fr", wm: "S01E01" },
+};
+const BASES = {
+  drama: BASE,
+  anime: [["histoire", "Histoire"], ["persos", "Personnages"], ["animation", "Animation"], ["combats", "Combats"], ["musique", "Musique (OP / ED)"], ["emotion", "Émotion"], ["humour", "Humour"], ["rythme", "Rythme"], ["univers", "Univers"], ["fin", "Fin"]],
+  serie: [["scenario", "Scénario"], ["persos", "Personnages"], ["jeu", "Jeu d'acteur"], ["rythme", "Rythme"], ["suspense", "Suspense"], ["emotion", "Émotion"], ["humour", "Humour"], ["realisation", "Réalisation"], ["dialogues", "Dialogues"], ["fin", "Fin"]],
+};
+const ASIA = ["KR", "CN", "JP", "TW", "TH", "HK", "PH", "SG", "MY", "VN", "ID"];
+// Type d'un titre : celui choisi à la main, sinon d'après TMDB (animation → Animés ; pays d'Asie → Dramas ; sinon Séries).
+function detectKind(d) {
+  if (!d) return "drama";
+  if (d.anim || (d.genres || []).some(g => /^animation$/i.test(g))) return "anime";
+  if (!d.country || ASIA.includes(d.country)) return "drama";
+  return "serie";
+}
+const kindOf = n => (UNIS[n?.extra?.kind] ? n.extra.kind : n?.drama?.kind && UNIS[n.drama.kind] ? n.drama.kind : detectKind(n?.drama));
+const kindOfId = id => { const n = S.notes.get(Number(id)); return n ? kindOf(n) : detectKind(dramaOf(Number(id)) || S.index?.find(x => x.tmdb_id === Number(id))?.drama); };
+let UNI = "drama";   // lu dans ce navigateur juste après « store »
+const U = () => UNIS[UNI];
+const ALLCRIT = (() => { const m = new Map(); for (const c of [...BASES.drama, ...BASES.anime, ...BASES.serie, ...EXTRA]) if (!m.has(c[0])) m.set(c[0], c); return [...m.values()]; })();
+// Critères de la fiche : ceux de l'univers, ceux cochés en plus, et ceux déjà notés ailleurs (pour ne rien cacher).
+const activeCrit = (kind = UNI, crit = {}) => {
+  const base = BASES[kind] || BASE, keys = new Set(base.map(b => b[0]));
+  const extra = [...EXTRA, ...customCrit()].filter(x => (S.meta?.extras || []).includes(x[0]) && !keys.has(x[0]));
+  extra.forEach(x => keys.add(x[0]));
+  const orphans = Object.keys(crit || {}).filter(k => !keys.has(k) && num(crit[k])).map(k => [k, critLabel(k)]);
+  return [...base, ...extra, ...orphans];
+};
+const critLabel = k => [...ALLCRIT, ...customCrit()].find(x => x[0] === k)?.[1] || k;
 
 // ---------- état ----------
 const S = { user: null, profile: null, meta: { extras: [] }, notes: new Map(), salons: [], names: new Map(), published: [], guesses: [], index: [], sharedTiers: [], version: 1, loaded: false };
 const v2 = () => S.version >= 2, v3 = () => S.version >= 3, v4 = () => S.version >= 4, v7 = () => S.version >= 7, v8 = () => S.version >= 8;
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
+if (UNIS[store.get("dn-uni")]) UNI = store.get("dn-uni");
 const salon = () => S.salons.find(s => s.id === store.get("dn-salon")) || S.salons[0] || null;
 const memberIds = s => (s?.members || []).map(m => m.user_id);
 const nameOf = id => (id === S.user?.id ? "Toi" : dispName(id));
@@ -108,8 +141,23 @@ function landingMode(on) {
   if (on) { $("loginMsg").textContent = `Tu es connecté·e, ${firstName(S.profile?.name)}.`; $("loginMsg").className = ""; }
   else if (/^Tu es connecté·e/.test($("loginMsg").textContent)) $("loginMsg").textContent = "Ni e-mail ni mot de passe. Ton prénom suffit.";
 }
+// Couleurs, mots et sélecteur de l'univers en cours.
+function applyUni() {
+  const u = U(), root = document.documentElement; root.dataset.uni = UNI;
+  const hk = document.querySelector("#app .top .hk"); if (hk) hk.textContent = u.wm;
+  const bs = document.querySelector("#app .brand span"); if (bs) { bs.textContent = u.brand; bs.lang = u.lang; }
+  const tab = document.querySelector('.tabs a[data-tab="liste"]'); if (tab && tab.lastChild?.nodeType === 3) tab.lastChild.textContent = u.mine;
+  document.querySelectorAll("#uniSw [data-uni]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.uni === UNI)));
+  $("aT").textContent = "Ajouter " + u.un; $("aQ").placeholder = `Titre ${UNI === "serie" ? "de la série" : UNI === "anime" ? "de l'animé" : "du drama"} (français ou original)`; $("aQ").setAttribute("aria-label", "Rechercher " + u.un);
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("#uniSw [data-uni]"); if (!b || b.dataset.uni === UNI) return;
+  UNI = b.dataset.uni; store.set("dn-uni", UNI); tierSel = null; listQ = ""; listP = ""; listG = ""; rankQ = ""; rankG = "";
+  render(); scrollTo({ top: 0, behavior: "smooth" });
+});
 function render() {
   if (!S.loaded) return;
+  applyUni();
   if (location.hash === "#accueil") { landingMode(true); return; }
   landingMode(false);
   const v = view();
@@ -128,10 +176,10 @@ let rankMode = store.get("dn-rank") || "salon", rankQ = "", rankG = "";
 const genresOf = d => d?.genres || [];
 function rankItems(mode) {
   if (mode === "moi" || !salon()) {
-    return C.rankWithTies([...S.notes.values()].filter(n => !n.extra?.trashed_at).map(n => ({ id: n.tmdb_id, d: n.drama, avg: avgOf(n), global: n.global, title: n.drama?.title || "", nc: Object.values(n.crit || {}).filter(num).length })).filter(x => x.avg != null));
+    return C.rankWithTies([...S.notes.values()].filter(n => !n.extra?.trashed_at && kindOf(n) === UNI).map(n => ({ id: n.tmdb_id, d: n.drama, avg: avgOf(n), global: n.global, title: n.drama?.title || "", nc: Object.values(n.crit || {}).filter(num).length })).filter(x => x.avg != null));
   }
   const ids = memberIds(salon()), by = new Map();
-  for (const p of visPub()) if (ids.includes(p.user_id)) { const a = avgOf(p); if (a == null) continue; const e = by.get(p.tmdb_id) || { id: p.tmdb_id, d: p.drama, avgs: [], gl: [] }; e.avgs.push(a); if (num(p.global)) e.gl.push(p.global); by.set(p.tmdb_id, e); }
+  for (const p of visPub()) if (ids.includes(p.user_id) && kindOf(p) === UNI) { const a = avgOf(p); if (a == null) continue; const e = by.get(p.tmdb_id) || { id: p.tmdb_id, d: p.drama, avgs: [], gl: [] }; e.avgs.push(a); if (num(p.global)) e.gl.push(p.global); by.set(p.tmdb_id, e); }
   const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
   return C.rankWithTies([...by.values()].map(e => ({ ...e, avg: mean(e.avgs), global: e.gl.length ? mean(e.gl) : null, title: e.d?.title || "", n: e.avgs.length, hidden: hiddenFor(e.id).length })));
 }
@@ -167,7 +215,7 @@ function renderRank() {
   let body;
   if (!all.length) body = mode === "salon"
     ? `<div class="empty">${emptyArt("fan")}<h3>Rien de mis en commun pour l'instant</h3><p>Note un drama, puis touche « Mettre en commun » dans sa fiche : il apparaîtra ici pour tout le salon.</p><button class="btn" data-go="liste">Aller à mes dramas</button></div>`
-    : `<div class="empty">${emptyArt("crown")}<h3>Ton classement est vide</h3><p>Ajoute un drama que tu as vu et donne-lui ta note.</p><button class="btn gold" data-add>+ Ajouter un drama</button></div>`;
+    : `<div class="empty">${emptyArt("crown")}<h3>Ton classement est vide</h3><p>Ajoute ${U().un} que tu as vu${UNI === "serie" ? "e" : ""} et donne-lui ta note.</p><button class="btn gold" data-add>+ Ajouter un drama</button></div>`;
   else {
     const filters = all.length > 5 ? `<div class="filters"><input class="search" id="rankQ" type="search" placeholder="Chercher dans le classement" value="${esc(rankQ)}" aria-label="Chercher dans le classement">${genres.length > 1 ? `<select id="rankG" aria-label="Filtrer par genre"><option value="">Tous les genres</option>${genres.map(g => `<option ${g === rankG ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>` : ""}</div>` : "";
     const top = items.slice(0, 3), filtered = rankQ || rankG;
@@ -191,6 +239,7 @@ document.addEventListener("change", e => { if (e.target.id === "rankG") { rankG 
 let listQ = "", listP = "", listG = "", listSort = store.get("dn-sort2") || "note";
 const foldT = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const liveNotes = () => [...S.notes.values()].filter(n => !n.extra?.trashed_at);
+const uniNotes = () => liveNotes().filter(n => kindOf(n) === UNI);
 const SORTS = [["recent", "Récents"], ["titre", "Titre"], ["note", "Note"], ["annee", "Année"]];
 function sortNotes(g) {
   const by = { recent: (a, b) => String(b.updated_at).localeCompare(String(a.updated_at)), titre: (a, b) => String(a.drama?.title).localeCompare(String(b.drama?.title), "fr"),
@@ -238,11 +287,11 @@ function marks(n, small) {
   return `${pub ? `<span class="mk">⇄ Mis en commun</span>` : ""}${rv.length ? `<span class="mk s">✦ ${esc(rv[0])}${rv.length > 1 ? ` et ${rv.length - 1} autre${rv.length > 2 ? "s" : ""}` : ""} a retourné ta carte</span>` : ""}`;
 }
 function renderList() {
-  const live = liveNotes();
+  const live = uniNotes();
   const all = live.filter(n => (!listQ || foldT(n.drama?.title + " " + n.drama?.original).includes(foldT(listQ))) && (!listP || (n.drama?.platforms || []).includes(listP)) && (!listG || genresOf(n.drama).includes(listG)));
   const keepFocus = document.activeElement?.id === "listQ";
-  let html = `<h2 class="vt">Mes dramas</h2>`;
-  if (!live.length) { $("v-liste").innerHTML = html + `<div class="empty">${emptyArt("sparkle")}<h3>Bienvenue !</h3><p>Ajoute les dramas que tu regardes, que tu as vus ou que tu veux voir.</p><button class="btn gold" data-add>+ Ajouter un drama</button></div>`; return; }
+  let html = `<h2 class="vt">${U().mine}</h2>`;
+  if (!live.length) { $("v-liste").innerHTML = html + `<div class="empty">${emptyArt("sparkle")}<h3>Bienvenue !</h3><p>Ajoute les ${U().many} que tu regardes, que tu as vus ou que tu veux voir.</p><button class="btn gold" data-add>+ Ajouter un drama</button></div>`; return; }
   const nudge = secureNudge(), linked = ident().email || ident().google;
   if (nudge) html += nudge;
   else if (!linked && live.length >= 5 && !store.get("dn-keyok-" + S.user.id)) html += `<div class="card keyrem"><b>🔑 Ta clé est-elle en lieu sûr ?</b><p class="hint">Tu as déjà ${live.length} dramas. Ton compte n'a pas d'e-mail : si ce navigateur est vidé ou si tu changes de téléphone, seule ta clé de récupération permet de tout retrouver.</p><div class="row"><button type="button" class="btn small jade" data-keyok>Oui, je l'ai gardée</button><button type="button" class="btn small ghost" data-newkey>Créer une nouvelle clé</button></div></div>`;
@@ -301,7 +350,7 @@ async function staleAnswer(id, ans) {
 async function undoRow(before) { try { await act(() => saveNote(before), "Impossible d'annuler"); listSt = before.status || "a_voir"; store.set("dn-liststatus", listSt); render(); toast("C'est annulé."); } catch {} }
 // Trier et filtrer : une seule fenêtre, pour garder l'écran léger.
 function openFilters(mode = "filtres") {
-  const live = liveNotes(), plats = [...new Set(live.flatMap(n => n.drama?.platforms || []))].sort(), genres = [...new Set(live.flatMap(n => genresOf(n.drama)))].sort((a, b) => a.localeCompare(b, "fr"));
+  const live = uniNotes(), plats = [...new Set(live.flatMap(n => n.drama?.platforms || []))].sort(), genres = [...new Set(live.flatMap(n => genresOf(n.drama)))].sort((a, b) => a.localeCompare(b, "fr"));
   let d = $("filtDlg"); if (!d) { d = document.createElement("dialog"); d.id = "filtDlg"; d.className = "sheetdlg"; d.setAttribute("aria-labelledby", "fdT"); document.body.appendChild(d);
     d.addEventListener("click", e => { const b = e.target.closest("[data-fs],[data-fp],[data-fg],[data-fclose],[data-freset],[data-ffav]"); if (e.target === d) return d.close(); if (!b) return; const x = b.dataset;
       if (x.fs) { listSort = x.fs; store.set("dn-sort2", listSort); } if ("fp" in x) listP = x.fp === listP ? "" : x.fp; if ("fg" in x) listG = x.fg === listG ? "" : x.fg; if ("freset" in x) { listP = ""; listG = ""; listFav = false; } if ("ffav" in x) listFav = !listFav;
@@ -544,7 +593,7 @@ const dateIn = iso => (iso ? new Date(iso).toISOString().slice(0, 10) : "");
 function paintFiche(msg) {
   const d = F.drama || {}, has = !F.isNew, pub = myPub().get(F.tmdb_id), x = F.extra || {}, tot = totEps(F);
   const same = pub && JSON.stringify(pub.crit || {}) === JSON.stringify(F.crit || {}) && (pub.global ?? null) === (F.global ?? null);
-  let h = `<div class="grab" aria-hidden="true"></div><div class="fh2">${poster(d, "w342")}<div><h2 id="fT">${esc(d.title)}</h2><small>${[d.year, tot ? tot + " épisodes" : "", (d.platforms || [])[0] ? esc(d.platforms[0]) : ""].filter(Boolean).join(" · ")}${d.original && d.original !== d.title ? `<br>${esc(d.original)}` : ""}</small></div>${has ? `<button type="button" class="more" data-fmore aria-label="Plus d'actions" aria-expanded="${!!F.menu}">⋯</button>` : ""}<button type="button" class="more x3" data-close aria-label="Fermer">✕</button></div>`;
+  let h = `<div class="grab" aria-hidden="true"></div><div class="fh2">${poster(d, "w342")}<div><h2 id="fT">${esc(d.title)}</h2><small>${[d.year, tot ? tot + " épisodes" : "", (d.platforms || [])[0] ? esc(d.platforms[0]) : ""].filter(Boolean).join(" · ")}${d.original && d.original !== d.title ? `<br>${esc(d.original)}` : ""}</small>${has ? `<button type="button" class="kindchip" data-kindpick aria-expanded="${!!F.kindMenu}">${UNIS[kindOf(F)].tag} ${UNIS[kindOf(F)].sing} · changer</button>${F.kindMenu ? `<span class="kindmenu" role="group" aria-label="Ranger dans">${Object.entries(UNIS).map(([k, u]) => `<button type="button" data-setkind="${k}" aria-pressed="${k === kindOf(F)}">${u.tag} ${u.sing}</button>`).join("")}</span>` : ""}` : ""}</div>${has ? `<button type="button" class="more" data-fmore aria-label="Plus d'actions" aria-expanded="${!!F.menu}">⋯</button>` : ""}<button type="button" class="more x3" data-close aria-label="Fermer">✕</button></div>`;
   if (!has) {
     h += `<p>Pas encore dans tes dramas. Tu en es où ?</p><div class="chips">${STAT.filter(x => x[0] !== "abandon").map(([k, l]) => `<button type="button" class="chip" data-addst="${k}">${l}</button>`).join("")}</div>`;
     $("fiche").innerHTML = h; return;
@@ -572,7 +621,7 @@ function paintFiche(msg) {
     const g = num(F.global) ? F.global : null, ca = critAvgOnly(F), nCrit = Object.keys(F.crit || {}).filter(k => num(F.crit[k])).length, low = F.low || (g != null && g < 5), open = F.critOpen ?? (st === "vu");
     h += `<div class="noteb"><p class="q">Ma moyenne</p><div class="bign" id="fAvg">${ca != null ? fmt(ca) : "–"}</div><p class="cavg">${nCrit ? `Calculée sur ${nCrit} critère${nCrit > 1 ? "s" : ""}. C'est elle qui compte dans les classements.` : "Note au moins un critère : c'est la moyenne des critères qui compte dans les classements."}</p>
       <button type="button" class="crit2" data-critx aria-expanded="${open}"><b>${nCrit ? "Mes critères" : "Noter les critères"}</b><span>${open ? "Replier ▴" : nCrit ? `${nCrit} noté${nCrit > 1 ? "s" : ""} ▾` : "▾"}</span></button>
-      ${open ? `<div class="crits">${activeCrit().map(([k, l]) => { const v = F.crit?.[k]; return `<div class="crow"><span>${esc(l)}${num(v) ? ` <b>${fmt(v)}</b>` : ""}</span><div class="mchips" role="group" aria-label="${esc(l)}">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button type="button" data-cv="${k}:${n}" aria-pressed="${v === n}">${n}</button>`).join("")}</div></div>`; }).join("")}<p class="hint c"><button type="button" class="btn link small" data-guide>Noter pas à pas</button></p></div>` : ""}</div>`;
+      ${open ? `<div class="crits">${activeCrit(kindOf(F), F.crit).map(([k, l]) => { const v = F.crit?.[k]; return `<div class="crow"><span>${esc(l)}${num(v) ? ` <b>${fmt(v)}</b>` : ""}</span><div class="mchips" role="group" aria-label="${esc(l)}">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button type="button" data-cv="${k}:${n}" aria-pressed="${v === n}">${n}</button>`).join("")}</div></div>`; }).join("")}<p class="hint c"><button type="button" class="btn link small" data-guide>Noter pas à pas</button></p></div>` : ""}</div>`;
     h += `<div class="noteb perso"><p class="q">♥ Ma note perso <small>(facultatif)</small></p><div class="bign sm">${g != null ? fmt(g) : "–"}</div>
       <div class="nchips" role="group" aria-label="Ma note perso">${NOTES.map(v => `<button type="button" data-gnote="${v}" aria-pressed="${g === v}">${fmt(v)}</button>`).join("")}</div>
       ${low ? `<div class="nchips low">${LOW.map(v => `<button type="button" data-gnote="${v}" aria-pressed="${g === v}">${fmt(v)}</button>`).join("")}</div>` : `<button type="button" class="btn link small" data-low>Moins de 5 ?</button>`}
@@ -589,7 +638,7 @@ function critRow(k, l, v) {
 }
 // Notation pas à pas : un critère à la fois, en grand.
 function guidePanel() {
-  const list = activeCrit(), i = Math.min(F.guide, list.length), done = i >= list.length;
+  const list = activeCrit(kindOf(F), F.crit), i = Math.min(F.guide, list.length), done = i >= list.length;
   if (done) return `<div class="guide"><h3>C'est noté !</h3><p class="big">${fmt(avgOf(F))}</p><p class="hint">Ta moyenne sur ${Object.keys(F.crit || {}).length} critère(s).</p><button type="button" class="btn" data-guideend>Revenir à la fiche</button></div>`;
   const [k, l] = list[i], d = [...EXTRA, ...customCrit()].find(x => x[0] === k)?.[2];
   return `<div class="guide"><p class="hint">Critère ${i + 1} sur ${list.length}</p><h3>${esc(l)}</h3>${d ? `<p class="hint">${esc(d)}</p>` : ""}${critRow(k, l, F.crit?.[k])}<div class="row"><button type="button" class="btn ghost small" data-guideprev ${i ? "" : "disabled"}>Précédent</button><button type="button" class="btn ghost small" data-guideskip>Passer</button><button type="button" class="btn small" data-guidenext>Suivant</button></div><button type="button" class="btn link" data-guideend>Arrêter</button></div>`;
@@ -662,7 +711,7 @@ $("fiche").addEventListener("click", async e => {
   const t = e.target.closest("button"); if (!t) return;
   if (t.dataset.addst) {
     const st = t.dataset.addst, d = { ...F.drama, fetched_at: F.drama?.fetched_at || Date.now() };
-    F = { tmdb_id: F.tmdb_id, drama: d, crit: {}, status: st, ep: st === "en_cours" ? 0 : null, seen_at: st === "vu" ? new Date().toISOString() : null, extra: {} };
+    F = { tmdb_id: F.tmdb_id, drama: d, crit: {}, status: st, ep: st === "en_cours" ? 0 : null, seen_at: st === "vu" ? new Date().toISOString() : null, extra: { kind: UNI } };
     try { await act(() => saveNote(clean(F)), "Ajout impossible"); F = structuredClone(S.notes.get(F.tmdb_id)); F.extra = F.extra || {}; F._orig = clean(F); paintFiche("Ajouté à ta liste ✓"); } catch {}
     return;
   }
@@ -702,6 +751,13 @@ $("fiche").addEventListener("click", async e => {
   }
   if (t.hasAttribute("data-unpub") || "unpub" in t.dataset) {
     try { await act(() => API.unpublish(F.tmdb_id), "Retrait impossible"); dropPub(F.tmdb_id); paintFiche("Retiré de la mise en commun"); } catch {}
+    return;
+  }
+  if (t.hasAttribute("data-kindpick")) { F.kindMenu = !F.kindMenu; paintFicheKeep(); return; }
+  if (t.dataset.setkind) {
+    const k = t.dataset.setkind; F.kindMenu = false; if (k === kindOf(F)) { paintFicheKeep(); return; }
+    F.extra = { ...(F.extra || {}), kind: k }; paintFicheKeep(); queueSave();
+    toast(k === UNI ? `Rangé dans ${UNIS[k].label}.` : `Rangé dans ${UNIS[k].label} : tu le retrouveras dans cet univers.`, k === UNI ? null : () => { $("fiche").close(); UNI = k; store.set("dn-uni", k); render(); }, k === UNI ? null : "Y aller");
     return;
   }
   if (t.hasAttribute("data-rematch")) return rematch();
@@ -750,8 +806,8 @@ $("aQ").addEventListener("input", () => {
   qT = setTimeout(async () => {
     const my = ++qSeq;
     try {
-      const { results } = await API.tmdbSearch(q); if (my !== qSeq) return;
-      $("aMsg").textContent = results.length ? "" : `Aucun drama trouvé pour « ${q} ». Essaie le titre original ou anglais.`;
+      const { results } = await API.tmdbSearch(q, UNI); if (my !== qSeq) return;
+      $("aMsg").textContent = results.length ? "" : `Aucun${UNI === "serie" ? "e" : ""} ${U().one} trouvé${UNI === "serie" ? "e" : ""} pour « ${q} ». Essaie le titre original ou anglais.`;
       $("aRes").innerHTML = results.map(r => `<li><button type="button" data-pick="${r.id}">${poster(r)}<span><b>${esc(r.title)}</b><span class="sronly"> — </span><span class="hint">${[r.original !== r.title ? esc(r.original) : "", r.year, r.country].filter(Boolean).join(" · ")}</span></span>${S.notes.has(r.id) ? `<span class="have">Dans ta liste</span>` : ""}</button></li>`).join("");
     } catch (e) { if (my === qSeq) $("aMsg").textContent = e.message; }
   }, 350);
@@ -994,9 +1050,9 @@ const yearOf = iso => (iso ? new Date(iso).getFullYear() : null);
 function countBy(list) { const m = new Map(); for (const x of list) m.set(x, (m.get(x) || 0) + 1); return [...m].sort((a, b) => b[1] - a[1]); }
 const epsSeen = n => (n.status === "vu" ? (totEps(n) || n.ep || 0) : n.ep || 0) + (n.extra?.rewatches || []).length * (totEps(n) || 0);
 // Moyenne de chaque critère de base sur une liste de notations.
-function critMeans(list) { return BASE.map(([k, l]) => { const v = list.map(n => n.crit?.[k]).filter(num); return [l, v.length ? C.mean(v) : null]; }); }
+function critMeans(list) { return BASES[UNI].map(([k, l]) => { const v = list.map(n => n.crit?.[k]).filter(num); return [l, v.length ? C.mean(v) : null]; }); }
 function radar(series) {   // series : [{ label, color, vals: [[label, value]] }]
-  const W = 340, cx = 170, cy = 165, R = 120, labels = BASE.map(b => b[1]), n = labels.length;
+  const W = 340, cx = 170, cy = 165, R = 120, labels = BASES[UNI].map(b => b[1]), n = labels.length;
   const pt = (i, v) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n, r = R * (v ?? 0) / 10; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
   let g = [2.5, 5, 7.5, 10].map(v => `<polygon points="${labels.map((_, i) => pt(i, v).join(",")).join(" ")}" fill="none" stroke="var(--line)"/>`).join("");
   g += labels.map((l, i) => { const [x, y] = pt(i, 11.6); return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" font-size="11" fill="var(--mute)">${esc(l)}</text>`; }).join("");
@@ -1009,11 +1065,11 @@ function renderStats() {
   $("v-stats").innerHTML = h;
 }
 function statsNumbers() {
-  const live = liveNotes(), vus = live.filter(n => n.status === "vu"), noted = live.filter(n => avgOf(n) != null);
-  if (!live.length) return `<div class="empty">${emptyArt("target")}<h3>Pas encore de chiffres</h3><p>Ajoute et note quelques dramas : tes stats apparaîtront ici.</p><button class="btn gold" data-add>+ Ajouter un drama</button></div>`;
+  const live = uniNotes(), vus = live.filter(n => n.status === "vu"), noted = live.filter(n => avgOf(n) != null);
+  if (!live.length) return `<div class="empty">${emptyArt("target")}<h3>Pas encore de chiffres</h3><p>Ajoute et note quelques ${U().many} : tes stats apparaîtront ici.</p><button class="btn gold" data-add>+ Ajouter un drama</button></div>`;
   const eps = live.reduce((t, n) => t + epsSeen(n), 0), avg = noted.length ? C.mean(noted.map(avgOf)) : null;
   const hearts = noted.filter(n => C.badgeKind(n.global, C.critAvg(n.crit)) === "heart").length;
-  let h = `<div class="kpis"><div><b>${vus.length}</b><small>drama${vus.length > 1 ? "s" : ""} vu${vus.length > 1 ? "s" : ""}</small></div><div><b>${eps}</b><small>épisodes</small></div><div><b>${fmt(avg)}</b><small>note moyenne</small></div><div><b>${live.filter(n => n.status === "en_cours").length}</b><small>en cours</small></div></div>`;
+  let h = `<div class="kpis"><div><b>${vus.length}</b><small>${vus.length > 1 ? U().many : U().one} vu${UNI === "serie" ? "e" : ""}${vus.length > 1 ? "s" : ""}</small></div><div><b>${eps}</b><small>épisodes</small></div><div><b>${fmt(avg)}</b><small>note moyenne</small></div><div><b>${live.filter(n => n.status === "en_cours").length}</b><small>en cours</small></div></div>`;
   if (hearts) h += `<p class="hint">💗 ${hearts} coup${hearts > 1 ? "s" : ""} de cœur : des dramas que tu aimes plus que leurs critères ne le disent.</p>`;
   const bars = (title, rows) => rows.length ? `<div class="card"><h3>${title}</h3>${rows.slice(0, 6).map(([k, v]) => `<div class="hbar"><span>${esc(k)}</span><i style="width:${Math.round(v / rows[0][1] * 100)}%"></i><b>${v}</b></div>`).join("")}</div>` : "";
   h += bars("Tes genres", countBy(live.flatMap(n => genresOf(n.drama)))) + bars("Tes plateformes", countBy(live.flatMap(n => n.drama?.platforms || [])));
@@ -1037,12 +1093,12 @@ function tierView() {
   if (!v2()) return `<div class="card"><h3>Tier list</h3>${NEED_V2}</div>`;
   const p = partner(), herRaw = p ? S.sharedTiers.find(t => t.user_id === p)?.tiers : null, herT = herRaw ? Object.fromEntries(Object.entries(herRaw).filter(([id]) => canSee({ user_id: p, tmdb_id: Number(id) }))) : null, mine = Object.fromEntries(Object.entries(S.meta?.tiers || {}).filter(([id]) => { const n = S.notes.get(Number(id)); return n && !n.extra?.trashed_at; })), shared = S.sharedTiers.some(t => t.user_id === S.user.id);
   const who = herT && tierWho === "elle" ? "elle" : "moi", T = who === "elle" ? herT : mine, edit = who === "moi";
-  const pool = liveNotes().filter(n => n.status === "vu" || avgOf(n) != null);
+  const pool = uniNotes().filter(n => n.status === "vu" || avgOf(n) != null);
   const dr = id => dramaOf(Number(id)) || S.index.find(x => x.tmdb_id === Number(id))?.drama;
   let h = herT ? `<div class="seg small" role="group" aria-label="Quelle tier list"><button type="button" data-tierwho="moi" aria-pressed="${who === "moi"}">La mienne</button><button type="button" data-tierwho="elle" aria-pressed="${who === "elle"}">La tier list de ${esc(dispName(p))}</button></div>` : "";
-  if (edit && !pool.length) return h + `<div class="empty">${emptyArt("box")}<h3>Rien à ranger</h3><p>Les dramas que tu as vus ou notés apparaîtront ici.</p></div>`;
+  if (edit && !pool.length) return h + `<div class="empty">${emptyArt("box")}<h3>Rien à ranger</h3><p>Les ${U().many} que tu as vu${UNI === "serie" ? "e" : ""}s ou noté${UNI === "serie" ? "e" : ""}s apparaîtront ici.</p></div>`;
   const tile = id => { const d = dr(id), other = who === "moi" ? herT?.[id] : mine[id]; return `<button type="button" class="tp ${tierSel === String(id) ? "sel" : ""}" ${edit ? `data-tp="${id}"` : `data-open="${id}"`} aria-label="${esc(d?.title)}${T[id] ? ", rang " + T[id] : ""}">${poster(d)}<small>${esc(d?.title)}</small>${other && other !== T[id] ? `<i title="${who === "moi" ? "Son rang" : "Ton rang"}">${other}</i>` : ""}</button>`; };
-  h += `<div class="tiers">${TIERS.map(([t, c]) => `<div class="trow"><span class="tl" style="background:${c}">${t}</span><div class="tz" ${edit && tierSel ? `data-tset="${t}" role="button" tabindex="0" aria-label="Mettre dans ${t}"` : ""}>${Object.keys(T).filter(id => T[id] === t).map(tile).join("") || `<span class="hint">${edit && tierSel ? "Touche ici pour ranger" : ""}</span>`}</div></div>`).join("")}</div>`;
+  h += `<div class="tiers">${TIERS.map(([t, c]) => `<div class="trow"><span class="tl" style="background:${c}">${t}</span><div class="tz" ${edit && tierSel ? `data-tset="${t}" role="button" tabindex="0" aria-label="Mettre dans ${t}"` : ""}>${Object.keys(T).filter(id => kindOfId(id) === UNI).filter(id => T[id] === t).map(tile).join("") || `<span class="hint">${edit && tierSel ? "Touche ici pour ranger" : ""}</span>`}</div></div>`).join("")}</div>`;
   if (edit) {
     const rest = pool.filter(n => !mine[n.tmdb_id]);
     if (tierSel) h += `<div class="tchoose" role="group" aria-label="Choisir le rang">${TIERS.map(([t, c]) => `<button type="button" data-tset="${t}" style="background:${c}">${t}</button>`).join("")}${mine[tierSel] ? `<button type="button" data-tset="">Retirer</button>` : ""}<button type="button" class="btn link" data-tcancel>Annuler</button></div>`;
@@ -1059,7 +1115,7 @@ async function saveTiers(tiers) {
 // Journal : tout ce qui a une date (fini, revu, abandonné), du plus récent au plus ancien.
 function journalView() {
   const ev = [];
-  for (const n of liveNotes()) {
+  for (const n of uniNotes()) {
     if (n.status === "vu" && n.seen_at && !n.extra?.seen_approx) ev.push({ at: n.seen_at, n, w: "Fini" });
     for (const r of n.extra?.rewatches || []) ev.push({ at: r, n, w: "Revu" });
     if (n.status === "abandon" && n.extra?.abandon_at) ev.push({ at: n.extra.abandon_at, n, w: "Abandonné" });
@@ -1077,13 +1133,13 @@ function journalView() {
 }
 // Bilan de l'année, et son image à partager.
 function bilanData(y) {
-  const fin = liveNotes().filter(n => n.status === "vu" && yearOf(n.seen_at) === y);
-  const rew = liveNotes().filter(n => (n.extra?.rewatches || []).some(r => yearOf(r) === y));
+  const fin = uniNotes().filter(n => n.status === "vu" && yearOf(n.seen_at) === y);
+  const rew = uniNotes().filter(n => (n.extra?.rewatches || []).some(r => yearOf(r) === y));
   const noted = fin.filter(n => avgOf(n) != null), top = noted.slice().sort((a, b) => avgOf(b) - avgOf(a)).slice(0, 3);
   return { y, fin, rew, top, avg: noted.length ? C.mean(noted.map(avgOf)) : null, genre: countBy(fin.flatMap(n => genresOf(n.drama)))[0]?.[0], eps: fin.reduce((t, n) => t + (totEps(n) || 0), 0) };
 }
 function bilanView() {
-  const years = [...new Set(liveNotes().flatMap(n => [yearOf(n.seen_at), ...(n.extra?.rewatches || []).map(yearOf)]).filter(Boolean))].sort((a, b) => b - a);
+  const years = [...new Set(uniNotes().flatMap(n => [yearOf(n.seen_at), ...(n.extra?.rewatches || []).map(yearOf)]).filter(Boolean))].sort((a, b) => b - a);
   if (!years.includes(bilanY)) bilanY = years[0] || new Date().getFullYear();
   const B = bilanData(bilanY);
   let h = years.length > 1 ? `<div class="seg small" role="group" aria-label="Année">${years.slice(0, 5).map(y => `<button type="button" data-by="${y}" aria-pressed="${y === bilanY}">${y}</button>`).join("")}</div>` : "";
@@ -1147,7 +1203,7 @@ document.addEventListener("click", async e => {
   if (ds.tp) { tierSel = tierSel === ds.tp ? null : ds.tp; return renderStats(); }
   if ("tcancel" in ds) { tierSel = null; return renderStats(); }
   if ("tset" in ds && tierSel) { const tiers = { ...(S.meta.tiers || {}) }; if (ds.tset) tiers[tierSel] = ds.tset; else delete tiers[tierSel]; tierSel = null; return saveTiers(tiers); }
-  if ("tauto" in ds) { const tiers = { ...(S.meta.tiers || {}) }; let n = 0; for (const x of liveNotes()) { const a = avgOf(x); if (a == null || tiers[x.tmdb_id]) continue; tiers[x.tmdb_id] = tierFor(a); n++; } if (!n) { toast("Note d'abord tes dramas pour les ranger automatiquement."); return; } await saveTiers(tiers); toast(`${n} drama${n > 1 ? "s" : ""} rangé${n > 1 ? "s" : ""} d'après tes notes : ajuste à ta façon.`); return; }
+  if ("tauto" in ds) { const tiers = { ...(S.meta.tiers || {}) }; let n = 0; for (const x of uniNotes()) { const a = avgOf(x); if (a == null || tiers[x.tmdb_id]) continue; tiers[x.tmdb_id] = tierFor(a); n++; } if (!n) { toast("Note d'abord tes dramas pour les ranger automatiquement."); return; } await saveTiers(tiers); toast(`${n} drama${n > 1 ? "s" : ""} rangé${n > 1 ? "s" : ""} d'après tes notes : ajuste à ta façon.`); return; }
   if (ds.tshare) { try { if (ds.tshare === "1") { await act(() => API.saveSharedTiers(S.meta.tiers || {})); S.sharedTiers = S.sharedTiers.filter(x => x.user_id !== S.user.id).concat({ user_id: S.user.id, tiers: S.meta.tiers || {} }); toast("Ta tier list est visible par tes salons."); } else { await act(() => API.unshareTiers()); S.sharedTiers = S.sharedTiers.filter(x => x.user_id !== S.user.id); toast("Ta tier list n'est plus montrée."); } renderStats(); } catch {} }
 });
 document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".tz[data-tset]")) { e.preventDefault(); e.target.click(); } });
@@ -1209,7 +1265,7 @@ document.addEventListener("submit", async e => {
     if (f.id === "nameF") { const n = $("pName").value.trim().slice(0, 40); if (!n) return; S.profile = await act(() => API.saveProfile({ name: n })); S.names.set(S.user.id, n); toast("Prénom enregistré."); }
     if (f.id === "critF") {
       const l = $("critN").value.trim().slice(0, 24); if (!l) return;
-      if ([...BASE, ...EXTRA, ...customCrit()].some(c => foldT(c[1]) === foldT(l))) { toast("Ce critère existe déjà."); return; }
+      if ([...ALLCRIT, ...customCrit()].some(c => foldT(c[1]) === foldT(l))) { toast("Ce critère existe déjà."); return; }
       const k = "c_" + Math.random().toString(36).slice(2, 8), custom = [...(S.meta.custom || []), { k, l, d: $("critD").value.trim().slice(0, 80) }], extras = [...(S.meta.extras || []), k];
       S.meta = await act(() => API.saveMeta({ custom, extras }), "Création impossible"); renderPlus(); toast(`Critère « ${l} » créé et activé.`);
     }
@@ -1234,7 +1290,7 @@ function exportData() {
   download(`watch-and-note-${today()}.json`, JSON.stringify(data, null, 2), "application/json");
 }
 function exportCsv() {
-  const crit = [...BASE, ...EXTRA, ...customCrit()], q = v => { const s = v == null ? "" : String(v); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const crit = [...ALLCRIT, ...customCrit()], q = v => { const s = v == null ? "" : String(v); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const n2 = v => (num(v) ? String(v).replace(".", ",") : "");
   const head = ["Titre", "Titre original", "Année", "Statut", "Épisode", "Épisodes", "Vu le", "Moyenne", "Note d'ensemble", ...crit.map(c => c[1]), "Genres", "Plateformes", "Revisionnages"];
   const rows = liveNotes().map(n => [n.drama?.title, n.drama?.original, n.drama?.year, statLabel(n.status), n.ep, totEps(n), n.seen_at ? n.seen_at.slice(0, 10) : "", n2(avgOf(n)), n2(n.global), ...crit.map(c => n2(n.crit?.[c[0]])), (n.drama?.genres || []).join(", "), (n.drama?.platforms || []).join(", "), (n.extra?.rewatches || []).length || ""]);
@@ -1276,7 +1332,7 @@ function parseCsv(text) {
 // Transforme le fichier en éléments { title, year?, row (note à enregistrer, sans drama), custom? }.
 function importItems(name, text) {
   let data = null; try { data = JSON.parse(text); } catch {}
-  const critKeys = new Map([...BASE, ...EXTRA, ...customCrit()].map(([k, l]) => [foldT(l), k]));
+  const critKeys = new Map([...ALLCRIT, ...customCrit()].map(([k, l]) => [foldT(l), k]));
   if (data && data.dramas && data.mesNotes) {   // version d'Audrey
     const custom = (data.criteres?.personnalises || []).map(c => ({ old: c.k, k: c.k?.startsWith("c_") ? c.k : "c_" + String(c.k || "").replace(/[^a-z0-9]/gi, "").slice(0, 10), l: c.l, d: c.d }));
     const ck = new Map(custom.map(c => [c.old, c.k]));

@@ -931,3 +931,17 @@ revoke all on function public.patch_note(integer, jsonb) from public, anon;
 grant execute on function public.patch_note(integer, jsonb) to authenticated;
 
 create or replace function public.dn_version() returns integer language sql immutable set search_path = public as $$ select 11 $$;
+
+-- =====================================================================
+-- Version 12 (décembre 2026) : univers Animés et Séries — leurs critères comptent dans la moyenne (cartes du salon).
+-- =====================================================================
+create or replace function public.crit_avg(c jsonb) returns numeric
+language sql immutable set search_path = public as $$
+  select avg(value::text::numeric) from jsonb_each(coalesce(c, '{}'::jsonb))
+  where jsonb_typeof(value) = 'number'
+    and (key = any (array['fem','masc','romance','drame','humour','perso2','alchimie','action','longueur','fin',
+                          'ost','mechant','seconds','couple2','scenario','rythme','accroche','suspense','emotion','realisation','decors','rewatch',
+                          'histoire','persos','animation','combats','musique','univers','jeu','dialogues'])
+         or key like 'c\_%')
+$$;
+create or replace function public.dn_version() returns integer language sql immutable set search_path = public as $$ select 12 $$;

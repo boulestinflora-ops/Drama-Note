@@ -581,3 +581,26 @@ html.booting #bootScr span { font-size: 15px; opacity: .85; animation: bootp 1.2
 .xdet > summary h3::after { content: " ▾"; font-size: .8em; }
 .xdet[open] > summary h3::after { content: " ▴"; }
 .obBack { display: block; color: #fff; margin: 0 auto 10px; min-height: 44px; }
+
+/* ---------- Univers : Dramas (identité d'origine), Animés, Séries ---------- */
+.unisw { display: flex; gap: 6px; margin: 8px 0 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.unisw::-webkit-scrollbar { display: none; }
+.unisw button { flex: none; min-height: 34px; padding: 0 11px; border: 0; border-radius: 999px; background: #ffffff2b; color: #fff; font: 700 12.5px Lexend, system-ui, sans-serif; cursor: pointer; position: relative; }
+.unisw button::before { content: ""; position: absolute; inset: -5px -2px; }
+.unisw button[aria-pressed=true] { background: #fff; color: var(--deep); box-shadow: 0 0 0 2px var(--gold); }
+.kindchip { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; border: 0; border-radius: 999px; padding: 6px 10px; min-height: 32px; font: 800 11.5px Lexend, system-ui, sans-serif; color: var(--deep); background: color-mix(in srgb, var(--red) 10%, #fff); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--red) 30%, #fff); cursor: pointer; }
+.kindmenu { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.kindmenu button { border: 1.5px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 6px 10px; min-height: 36px; font: 700 12px Lexend, system-ui, sans-serif; cursor: pointer; }
+.kindmenu button[aria-pressed=true] { border-color: var(--red); color: var(--red); }
+html[data-uni=anime] { --bg: light-dark(#f6f4ff, #0e0a1f); --red: light-dark(#5a32d9, #a98bff); --deep: light-dark(#2b1380, #1d0c5c); --gold: #ffd23f; --line: light-dark(#e2dafc, #2c2150); }
+html[data-uni=serie] { --bg: light-dark(#f3f7fb, #08121f); --red: light-dark(#1d5c94, #7fb2e0); --deep: light-dark(#0b2341, #0b2341); --gold: #ff8a6b; --line: light-dark(#d8e5f2, #1c2d44); }
+html[data-uni=anime] #app .top:not([style*="--sc"]) { background: radial-gradient(circle at 85% 0, #9b7bff 0, transparent 55%), linear-gradient(135deg, #6a3df0, #2b1380 70%, #1d0c5c); box-shadow: inset 0 0 0 2px #ffffff26, 0 10px 26px rgba(43, 19, 128, .28); }
+html[data-uni=serie] #app .top:not([style*="--sc"]) { background: radial-gradient(circle at 85% 0, #4f9be0 0, transparent 55%), linear-gradient(135deg, #1f5f99, #0b2341 70%, #071a31); box-shadow: inset 0 0 0 2px #ffffff26, 0 10px 26px rgba(11, 35, 65, .3); }
+html[data-uni=anime] #app .top .brand span { color: #ffd23f; }
+html[data-uni=serie] #app .top .brand span { color: #ff8a6b; }
+html[data-uni=anime] .tabs a, html[data-uni=anime] .tabs a[data-tab=ensemble], html[data-uni=anime] .tabs a[data-tab=stats] { --tb: light-dark(#efeaff, #1c1240); --ti: light-dark(#5a32d9, #b9a2ff); --tl: light-dark(#cbbcff, #3a2a7a); --t1: #7b55ff; --t2: #2b1380; }
+html[data-uni=serie] .tabs a, html[data-uni=serie] .tabs a[data-tab=ensemble], html[data-uni=serie] .tabs a[data-tab=stats] { --tb: light-dark(#e8f1fa, #0e2036); --ti: light-dark(#1d5c94, #8cc0ee); --tl: light-dark(#b9d3ea, #24456b); --t1: #2f7cc0; --t2: #0b2341; }
+html[data-uni=anime] .tabs a[data-tab=classement], html[data-uni=serie] .tabs a[data-tab=classement] { --tb: light-dark(#fdf1dc, #3a2a0c); --ti: light-dark(#c0851d, #f2c45a); --tl: light-dark(#f2d9a6, #5c4416); --t1: #f2b33a; --t2: #9a5416; }
+html[data-uni=serie] .btn.gold { color: #2a0a05; }
+html[data-uni=anime] #app #main { background: light-dark(#f1edff, #140d2b); box-shadow: 0 8px 24px rgba(43, 19, 128, .07); }
+html[data-uni=serie] #app #main { background: light-dark(#ecf3fa, #0b1828); box-shadow: 0 8px 24px rgba(11, 35, 65, .07); }

@@ -16,7 +16,11 @@
     [9008, "Twenty-Five Twenty-One", 2022, 16, ["Drame"], ["Netflix"]],
     [9009, "Mr. Queen", 2020, 20, ["Comédie", "Science-Fiction & Fantastique"], ["Viki"]],
     [9010, "Business Proposal", 2022, 12, ["Comédie", "Drame"], ["Netflix"]],
-  ].map(([id, title, year, episodes, genres, platforms]) => ({ id, title, original: title, year, episodes, genres, platforms, poster: null, country: "KR" }));
+    [9101, "Frieren", 2023, 28, ["Animation", "Action & Aventure"], ["Crunchyroll"], "JP"],
+    [9102, "Spy x Family", 2022, 37, ["Animation", "Comédie"], ["Crunchyroll"], "JP"],
+    [9201, "Dark", 2017, 26, ["Crime", "Drame", "Mystère"], ["Netflix"], "DE"],
+    [9202, "Lupin", 2021, 17, ["Crime", "Drame"], ["Netflix"], "FR"],
+  ].map(([id, title, year, episodes, genres, platforms, country = "KR"]) => ({ id, title, original: title, year, episodes, genres, platforms, poster: null, country }));
   const drama = c => ({ title: c.title, original: c.original, year: c.year, poster: c.poster, episodes: c.episodes, genres: c.genres, platforms: c.platforms, country: c.country });
   const now = () => new Date().toISOString();
 
@@ -96,7 +100,7 @@
         published: S.published.filter(p => canSee(u, p)),
         guesses: S.guesses.filter(g => g.user_id === u || g.target_id === u),
         index: S.published.filter(p => shares(u, p.user_id)).map(p => ({ user_id: p.user_id, tmdb_id: p.tmdb_id, drama: p.drama, published_at: p.published_at })),
-        sharedTiers: (S.sharedTiers || []).filter(t => shares(u, t.user_id)).map(t => t.user_id === u ? t : { ...t, tiers: Object.fromEntries(Object.entries(t.tiers || {}).filter(([k]) => canSee(u, { user_id: t.user_id, tmdb_id: Number(k) }))) }), version: ({ "1": 1, "2": 2, "3": 3 })[localStorage.getItem("dn-demo-base")] || 11, progress: (S.progress || []).filter(r => r.user_id === u || S.members.some(m => m.user_id === r.user_id && S.members.some(x => x.salon_id === m.salon_id && x.user_id === u))), myCode: myCode(u), votes: (S.votes || []).filter(v => mySalons(u).includes(v.salon_id)),
+        sharedTiers: (S.sharedTiers || []).filter(t => shares(u, t.user_id)).map(t => t.user_id === u ? t : { ...t, tiers: Object.fromEntries(Object.entries(t.tiers || {}).filter(([k]) => canSee(u, { user_id: t.user_id, tmdb_id: Number(k) }))) }), version: ({ "1": 1, "2": 2, "3": 3 })[localStorage.getItem("dn-demo-base")] || 12, progress: (S.progress || []).filter(r => r.user_id === u || S.members.some(m => m.user_id === r.user_id && S.members.some(x => x.salon_id === m.salon_id && x.user_id === u))), myCode: myCode(u), votes: (S.votes || []).filter(v => mySalons(u).includes(v.salon_id)),
       });
     },
     async saveProfile(patch) { need(); flaky(); S.profiles[me()] = { ...S.profiles[me()], ...patch, id: me() }; save(); return wait(S.profiles[me()]); },
@@ -205,9 +209,10 @@
       S.guesses = S.guesses.filter(g => g.user_id !== u && g.target_id !== u);
       delete S.profiles[u]; delete S.meta[u]; delete S.users[u]; S.session = null; save(); setTimeout(() => authCb(null), 10); return wait(null);
     },
-    async tmdbSearch(q) {
+    async tmdbSearch(q, u = "drama") {
       const f = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-      return wait({ results: CATALOG.filter(c => f(c.title).includes(f(q))).map(c => ({ id: c.id, title: c.title, original: c.original, year: c.year, poster: null, country: "KR" })) }, 120);
+      const anim = c => c.genres.includes("Animation"), rank = c => u === "anime" ? (anim(c) ? 0 : 1) : u === "serie" ? (c.country !== "KR" && !anim(c) ? 0 : 1) : (c.country === "KR" ? 0 : 1);
+      return wait({ results: CATALOG.filter(c => f(c.title).includes(f(q))).sort((a, b) => rank(a) - rank(b)).map(c => ({ id: c.id, title: c.title, original: c.original, year: c.year, poster: null, country: c.country, anim: anim(c) || undefined })) }, 120);
     },
     async tmdbDetails(id) { const c = CATALOG.find(x => x.id === Number(id)); if (!c) throw new Error("Introuvable."); return wait(c, 120); },
   };

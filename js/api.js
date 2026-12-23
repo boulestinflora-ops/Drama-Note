@@ -137,7 +137,7 @@
     async renameSalon(id, name) { fail((await sb.from("salons").update({ name }).eq("id", id)).error); },
     async deleteAccount() { fail((await sb.rpc("delete_my_account")).error, "La suppression a échoué, réessaie."); await sb.auth.signOut(); },
 
-    async tmdbSearch(q) { return tmdbGet("?q=" + encodeURIComponent(q)); },
+    async tmdbSearch(q, u) { return tmdbGet("?q=" + encodeURIComponent(q) + (u && u !== "drama" ? "&u=" + u : "")); },
     async tmdbDetails(id) { return tmdbGet("?id=" + encodeURIComponent(id)); },
   };
   async function tmdbGet(qs) {

@@ -20,6 +20,7 @@ const year = d => (d && /^\d{4}/.test(d) ? Number(d.slice(0, 4)) : null);
 export default async function handler(req, res) {
   if (!process.env.TMDB_TOKEN) return res.status(500).json({ error: "TMDB_TOKEN manquant dans Vercel" });
   const { q, id } = req.query || {};
+  const u = ["anime", "serie"].includes(req.query?.u) ? req.query.u : "drama";   // univers : change l'ordre des résultats
   try {
     if (id) {
       if (!/^\d{1,9}$/.test(String(id))) return res.status(400).json({ error: "id invalide" });
@@ -48,12 +49,14 @@ export default async function handler(req, res) {
     const first = await tmdb("/search/tv", { query, include_adult: "false" });
     let raw = first.results || [];
     const exactKR = r => r.origin_country?.includes("KR") && [r.name, r.original_name].some(t => norm(t) === nq);
-    if (!raw.some(exactKR) && (first.total_pages || 1) > 1) {
+    if (u === "drama" && !raw.some(exactKR) && (first.total_pages || 1) > 1) {
       const more = await Promise.all([2, 3, 4, 5].filter(n => n <= first.total_pages).map(n => tmdb("/search/tv", { query, include_adult: "false", page: String(n) }).catch(() => ({ results: [] }))));
       raw = raw.concat(...more.map(m => (m.results || []).filter(r => r.origin_country?.includes("KR"))));
     }
     const score = (r, i) => {
       const c = r.origin_country?.[0], exact = [r.name, r.original_name].some(t => norm(t) === nq), anim = (r.genre_ids || []).includes(16);
+      if (u === "anime") return (exact ? 40 : 0) + (anim ? 60 : -30) + (c === "JP" ? 15 : 0) - i * 0.5;
+      if (u === "serie") return (exact ? 40 : 0) + (!anim && !ASIA.includes(c) ? 30 : 0) - (anim ? 45 : 0) - i * 0.5;
       return (exact ? 40 : 0) + (c === "KR" ? 60 : ASIA.includes(c) ? 15 : 0) - (anim ? 45 : 0) - i * 0.5;
     };
     const seen = new Set();

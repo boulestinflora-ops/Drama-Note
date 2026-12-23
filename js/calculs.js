@@ -125,7 +125,9 @@
 
   // Tous les critères connus (de base et « en plus ») ; les critères créés par soi commencent par « c_ ».
   const KEYS = ["fem", "masc", "romance", "drame", "humour", "perso2", "alchimie", "action", "longueur", "fin",
-    "ost", "mechant", "seconds", "couple2", "scenario", "rythme", "accroche", "suspense", "emotion", "realisation", "decors", "rewatch"];
+    "ost", "mechant", "seconds", "couple2", "scenario", "rythme", "accroche", "suspense", "emotion", "realisation", "decors", "rewatch",
+    // Univers Animés et Séries
+    "histoire", "persos", "animation", "combats", "musique", "univers", "jeu", "dialogues"];
   // Note qui compte (même règle que reveal() côté serveur, v6) : la moyenne des critères, rien d'autre. La note perso reste à part.
   function critAvg(c, global) {
     const v = Object.entries(c || {}).filter(([k, x]) => num(x) && (KEYS.includes(k) || k.startsWith("c_"))).map(([, x]) => x);

@@ -24,9 +24,9 @@ const critAvgOnly = r => (r ? C.critAvg(r.crit) : null);   // moyenne des critè
 // ---------- Univers : Dramas, Animés, Séries ----------
 // Une seule appli : chaque univers a ses couleurs, ses mots, ses critères, sa liste, son classement et ses stats. Le jeu du salon reste commun.
 const UNIS = {
-  drama: { label: "Dramas", sing: "Drama", tag: "드라마", one: "drama", un: "un drama", many: "dramas", mine: "Mes dramas", brand: "워치 앤 노트", lang: "ko", wm: "드라마" },
-  anime: { label: "Animés", sing: "Animé", tag: "アニメ", one: "animé", un: "un animé", many: "animés", mine: "Mes animés", brand: "ウォッチ＆ノート", lang: "ja", wm: "アニメ" },
-  serie: { label: "Séries", sing: "Série", tag: "▶", one: "série", un: "une série", many: "séries", mine: "Mes séries", brand: "▶ Séries", lang: "fr", wm: "S01E01" },
+  drama: { label: "Dramas", sing: "Drama", tag: "드라마", one: "drama", un: "un drama", many: "dramas", mine: "Mes dramas", card: "드라마", brand: "워치 앤 노트", lang: "ko", wm: "드라마" },
+  anime: { label: "Animés", sing: "Animé", tag: "アニメ", one: "animé", un: "un animé", many: "animés", mine: "Mes animés", card: "アニメ", brand: "ウォッチ＆ノート", lang: "ja", wm: "アニメ" },
+  serie: { label: "Séries", sing: "Série", tag: "▶", one: "série", un: "une série", many: "séries", mine: "Mes séries", card: "SÉRIE", brand: "▶ Séries", lang: "fr", wm: "S01E01" },
 };
 const BASES = {
   drama: BASE,
@@ -143,7 +143,7 @@ function landingMode(on) {
 }
 // Couleurs, mots et sélecteur de l'univers en cours.
 function applyUni() {
-  const u = U(), root = document.documentElement; root.dataset.uni = UNI;
+  const u = U(), root = document.documentElement; root.dataset.uni = UNI; globalThis.DN_CARD_TAG = u.card;
   const hk = document.querySelector("#app .top .hk"); if (hk) hk.textContent = u.wm;
   const bs = document.querySelector("#app .brand span"); if (bs) { bs.textContent = u.brand; bs.lang = u.lang; }
   const tab = document.querySelector('.tabs a[data-tab="liste"]'); if (tab && tab.lastChild?.nodeType === 3) tab.lastChild.textContent = u.mine;
@@ -215,7 +215,7 @@ function renderRank() {
   let body;
   if (!all.length) body = mode === "salon"
     ? `<div class="empty">${emptyArt("fan")}<h3>Rien de mis en commun pour l'instant</h3><p>Note un drama, puis touche « Mettre en commun » dans sa fiche : il apparaîtra ici pour tout le salon.</p><button class="btn" data-go="liste">Aller à mes dramas</button></div>`
-    : `<div class="empty">${emptyArt("crown")}<h3>Ton classement est vide</h3><p>Ajoute ${U().un} que tu as vu${UNI === "serie" ? "e" : ""} et donne-lui ta note.</p><button class="btn gold" data-add>+ Ajouter un drama</button></div>`;
+    : `<div class="empty">${emptyArt("crown")}<h3>Ton classement est vide</h3><p>Ajoute ${U().un} que tu as vu${UNI === "serie" ? "e" : ""} et donne-lui ta note.</p><button class="btn gold" data-add>+ Ajouter ${U().un}</button></div>`;
   else {
     const filters = all.length > 5 ? `<div class="filters"><input class="search" id="rankQ" type="search" placeholder="Chercher dans le classement" value="${esc(rankQ)}" aria-label="Chercher dans le classement">${genres.length > 1 ? `<select id="rankG" aria-label="Filtrer par genre"><option value="">Tous les genres</option>${genres.map(g => `<option ${g === rankG ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>` : ""}</div>` : "";
     const top = items.slice(0, 3), filtered = rankQ || rankG;
@@ -291,7 +291,7 @@ function renderList() {
   const all = live.filter(n => (!listQ || foldT(n.drama?.title + " " + n.drama?.original).includes(foldT(listQ))) && (!listP || (n.drama?.platforms || []).includes(listP)) && (!listG || genresOf(n.drama).includes(listG)));
   const keepFocus = document.activeElement?.id === "listQ";
   let html = `<h2 class="vt">${U().mine}</h2>`;
-  if (!live.length) { $("v-liste").innerHTML = html + `<div class="empty">${emptyArt("sparkle")}<h3>Bienvenue !</h3><p>Ajoute les ${U().many} que tu regardes, que tu as vus ou que tu veux voir.</p><button class="btn gold" data-add>+ Ajouter un drama</button></div>`; return; }
+  if (!live.length) { $("v-liste").innerHTML = html + `<div class="empty">${emptyArt("sparkle")}<h3>Bienvenue !</h3><p>Ajoute les ${U().many} que tu regardes, que tu as vus ou que tu veux voir.</p><button class="btn gold" data-add>+ Ajouter ${U().un}</button></div>`; return; }
   const nudge = secureNudge(), linked = ident().email || ident().google;
   if (nudge) html += nudge;
   else if (!linked && live.length >= 5 && !store.get("dn-keyok-" + S.user.id)) html += `<div class="card keyrem"><b>🔑 Ta clé est-elle en lieu sûr ?</b><p class="hint">Tu as déjà ${live.length} dramas. Ton compte n'a pas d'e-mail : si ce navigateur est vidé ou si tu changes de téléphone, seule ta clé de récupération permet de tout retrouver.</p><div class="row"><button type="button" class="btn small jade" data-keyok>Oui, je l'ai gardée</button><button type="button" class="btn small ghost" data-newkey>Créer une nouvelle clé</button></div></div>`;
@@ -1066,7 +1066,7 @@ function renderStats() {
 }
 function statsNumbers() {
   const live = uniNotes(), vus = live.filter(n => n.status === "vu"), noted = live.filter(n => avgOf(n) != null);
-  if (!live.length) return `<div class="empty">${emptyArt("target")}<h3>Pas encore de chiffres</h3><p>Ajoute et note quelques ${U().many} : tes stats apparaîtront ici.</p><button class="btn gold" data-add>+ Ajouter un drama</button></div>`;
+  if (!live.length) return `<div class="empty">${emptyArt("target")}<h3>Pas encore de chiffres</h3><p>Ajoute et note quelques ${U().many} : tes stats apparaîtront ici.</p><button class="btn gold" data-add>+ Ajouter ${U().un}</button></div>`;
   const eps = live.reduce((t, n) => t + epsSeen(n), 0), avg = noted.length ? C.mean(noted.map(avgOf)) : null;
   const hearts = noted.filter(n => C.badgeKind(n.global, C.critAvg(n.crit)) === "heart").length;
   let h = `<div class="kpis"><div><b>${vus.length}</b><small>${vus.length > 1 ? U().many : U().one} vu${UNI === "serie" ? "e" : ""}${vus.length > 1 ? "s" : ""}</small></div><div><b>${eps}</b><small>épisodes</small></div><div><b>${fmt(avg)}</b><small>note moyenne</small></div><div><b>${live.filter(n => n.status === "en_cours").length}</b><small>en cours</small></div></div>`;

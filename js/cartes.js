@@ -66,14 +66,14 @@ const norm=t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u03
 function card(d,cls=""){
   const t=d?.title||"Drama",art=ART[norm(t)]||ART[norm(d?.original)];
   const [a,b]=art?.[1]||PAL[hash(t)%PAL.length],m=art?.[0]||GEN[hash(t+"m")%GEN.length];
-  return `<span class="dcard ${cls}" style="--c1:${a};--c2:${b}"><svg class="mo" viewBox="0 0 100 100" aria-hidden="true">${MO[m]||MO.star}</svg><span class="pk">드라마</span><span class="pt">${esc(t)}</span><span class="ini" aria-hidden="true">${esc(t.trim().charAt(0))}</span></span>`;
+  return `<span class="dcard ${cls}" style="--c1:${a};--c2:${b}"><svg class="mo" viewBox="0 0 100 100" aria-hidden="true">${MO[m]||MO.star}</svg><span class="pk">${globalThis.DN_CARD_TAG||"드라마"}</span><span class="pt">${esc(t)}</span><span class="ini" aria-hidden="true">${esc(t.trim().charAt(0))}</span></span>`;
 }
 // Pour une carte de drama : son symbole et ses couleurs.
 function look(d){const t=d?.title||"Drama",art=ART[norm(t)]||ART[norm(d?.original)];return {m:art?.[0]||GEN[hash(t+"m")%GEN.length],c:art?.[1]||PAL[hash(t)%PAL.length]}}
 // Carte « symbole seul » (badges, écrans vides) : un symbole, deux couleurs, un petit texte facultatif en bas.
-function tile(m,c,label="",cls=""){return `<span class="dcard ${cls}" style="--c1:${c[0]};--c2:${c[1]}"><svg class="mo" viewBox="0 0 100 100" aria-hidden="true">${MO[m]||MO.star}</svg><span class="pk">드라마</span>${label?`<span class="pt">${esc(label)}</span>`:""}</span>`}
+function tile(m,c,label="",cls=""){return `<span class="dcard ${cls}" style="--c1:${c[0]};--c2:${c[1]}"><svg class="mo" viewBox="0 0 100 100" aria-hidden="true">${MO[m]||MO.star}</svg><span class="pk">${globalThis.DN_CARD_TAG||"드라마"}</span>${label?`<span class="pt">${esc(label)}</span>`:""}</span>`}
 // Dos d'une carte à retourner.
-function back(cls=""){return `<span class="dcard dback ${cls}" style="--c1:#d4224c;--c2:#8f1636"><svg class="mo" viewBox="0 0 100 100" aria-hidden="true">${MO.sparkle}</svg><span class="pk">드라마</span><span class="pt">?</span></span>`}
+function back(cls=""){return `<span class="dcard dback ${cls}" style="--c1:#d4224c;--c2:#8f1636"><svg class="mo" viewBox="0 0 100 100" aria-hidden="true">${MO.sparkle}</svg><span class="pk">${globalThis.DN_CARD_TAG||"드라마"}</span><span class="pt">?</span></span>`}
 // Symbole seul en SVG autonome (blanc), pour le dessiner dans une image (bilan).
 function motifSvg(m){return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" color="#fff">${(MO[m]||MO.star).replace(/currentColor/g,"#fff")}</svg>`}
 window.DNCards={card,tile,back,look,motifSvg};

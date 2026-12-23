@@ -123,6 +123,7 @@
     async dropProgress(ids) { let q = sb.from("progress").delete().eq("user_id", uid); if (ids) q = q.in("tmdb_id", ids); fail((await q).error); },
     async addByCode(salon, code) { return one(sb.rpc("add_member_by_code", { p_salon: salon, p_code: code })); },
     // Version 9 : vérifier une clé de salon sans rejoindre (nom du salon ou null) ; journal des erreurs.
+    async markOpen() { await sb.rpc("mark_open"); },
     async checkSalon(code) { return one(sb.rpc("check_salon", { p_code: code })); },
     async logError(e) { await sb.from("client_errors").insert({ msg: e.msg, src: e.src || null, ua: e.ua || null, ver: e.ver || null }); },
     async createSalon(name) { return one(sb.rpc("create_salon", { p_name: name })); },

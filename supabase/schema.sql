@@ -851,3 +851,53 @@ do $$ begin
 exception when others then raise notice 'Ménage des erreurs non programmé (pg_cron indisponible) : %', sqlerrm; end $$;
 
 create or replace function public.dn_version() returns integer language sql immutable set search_path = public as $$ select 9 $$;
+
+-- =====================================================================
+-- Version 10 (décembre 2026) : comptage anonyme de l'usage ; règles d'accès plus rapides pour 1000 personnes.
+-- Tout ce qui suit peut être recollé sans risque.
+-- =====================================================================
+-- Usage : une ligne par personne et par jour d'ouverture (ni heure, ni écran, ni note). Effacé au bout de 13 mois.
+create table if not exists public.daily_opens (
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  day     date not null default current_date,
+  primary key (user_id, day)
+);
+alter table public.daily_opens enable row level security;
+revoke all on public.daily_opens from anon, authenticated;
+create or replace function public.mark_open() returns void
+language sql security definer set search_path = public as $$
+  insert into public.daily_opens(user_id, day) select auth.uid(), current_date where auth.uid() is not null
+  on conflict do nothing;
+$$;
+revoke all on function public.mark_open() from public, anon;
+grant execute on function public.mark_open() to authenticated;
+-- Pour Flora (tableau de bord Supabase › SQL) : personnes actives par jour, et nouvelles inscriptions.
+create or replace view public.usage_daily with (security_invoker = true) as
+  select d.day, count(*) as actifs,
+         count(*) filter (where d.day = (select min(x.day) from public.daily_opens x where x.user_id = d.user_id)) as nouveaux
+  from public.daily_opens d group by d.day order by d.day desc;
+revoke all on public.usage_daily from anon, authenticated;
+do $$ begin
+  perform cron.unschedule('dn-usage-purge') where exists (select 1 from cron.job where jobname = 'dn-usage-purge');
+  perform cron.schedule('dn-usage-purge', '30 4 * * *', 'delete from public.daily_opens where day < current_date - interval ''13 months''');
+exception when others then raise notice 'Ménage de l''usage non programmé : %', sqlerrm; end $$;
+
+-- Règles d'accès : auth.uid() calculé une fois par requête au lieu d'une fois par ligne (même sens, plus rapide).
+do $$
+declare p record; q text; w text;
+begin
+  for p in select schemaname, tablename, policyname, qual, with_check from pg_policies where schemaname = 'public' loop
+    q := p.qual; w := p.with_check;
+    if coalesce(q, '') ~ 'auth\.uid\(\)' and coalesce(q, '') !~ 'SELECT auth\.uid\(\)' then q := replace(q, 'auth.uid()', '(select auth.uid())'); else q := null; end if;
+    if coalesce(w, '') ~ 'auth\.uid\(\)' and coalesce(w, '') !~ 'SELECT auth\.uid\(\)' then w := replace(w, 'auth.uid()', '(select auth.uid())'); else w := null; end if;
+    if q is not null then execute format('alter policy %I on %I.%I using (%s)', p.policyname, p.schemaname, p.tablename, q); end if;
+    if w is not null then execute format('alter policy %I on %I.%I with check (%s)', p.policyname, p.schemaname, p.tablename, w); end if;
+  end loop;
+end $$;
+-- Index manquants sur des liens entre tables.
+create index if not exists bet_votes_user_idx on public.bet_votes(user_id);
+create index if not exists members_added_by_idx on public.members(added_by);
+create index if not exists recover_attempts_user_idx on public.recover_attempts(user_id);
+create index if not exists salons_owner_idx on public.salons(owner_id);
+
+create or replace function public.dn_version() returns integer language sql immutable set search_path = public as $$ select 10 $$;

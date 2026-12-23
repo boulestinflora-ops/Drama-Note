@@ -11,7 +11,7 @@ const firstName = n => String(n || "").trim().split(/\s+/)[0] || "Quelqu'un";
 const dispName = id => String(S.names.get(id) || "").trim() || "Quelqu'un";
 
 // ---------- critères et statuts ----------
-const BASE = [["fem", "Perso ♀"], ["masc", "Perso ♂"], ["romance", "Romance"], ["drame", "Drame"], ["humour", "Humour"], ["perso2", "Perso 2"], ["alchimie", "Alchimie"], ["action", "Action"], ["longueur", "Longueur"], ["fin", "Fin"]];
+const BASE = [["fem", "Héroïne"], ["masc", "Héros"], ["romance", "Romance"], ["drame", "Drame"], ["humour", "Humour"], ["perso2", "Second rôle"], ["alchimie", "Alchimie"], ["action", "Action"], ["longueur", "Longueur"], ["fin", "Fin"]];
 const EXTRA = [["ost", "OST", "La bande-son : les chansons qui restent en tête des semaines après."], ["mechant", "Méchant", "Un antagoniste qu'on adore détester, crédible et marquant."], ["seconds", "Seconds rôles", "Les amis, la famille, les collègues autour du couple."], ["couple2", "Couple secondaire", "La petite romance parallèle, parfois meilleure que la principale."], ["scenario", "Scénario", "L'intrigue tient-elle debout du premier au dernier épisode ?"], ["rythme", "Rythme", "Pas de ventre mou, pas d'épisodes de remplissage."], ["accroche", "Accroche", "Les deux premiers épisodes donnent-ils envie de continuer ?"], ["suspense", "Suspense", "Twists et cliffhangers qui obligent à lancer le suivant."], ["emotion", "Émotion", "Le compteur de mouchoirs."], ["realisation", "Réalisation", "Image, mise en scène, lumière."], ["decors", "Décors et costumes", "Les tenues, les lieux, l'époque."], ["rewatch", "Envie de revoir", "Le relancerais-tu demain depuis le début ?"]];
 const customCrit = () => (Array.isArray(S.meta?.custom) ? S.meta.custom : []).map(c => [c.k, c.l, c.d || "Critère créé par toi."]);
 const ALL = C.KEYS;
@@ -125,7 +125,7 @@ let rankMode = store.get("dn-rank") || "salon", rankQ = "", rankG = "";
 const genresOf = d => d?.genres || [];
 function rankItems(mode) {
   if (mode === "moi" || !salon()) {
-    return C.rankWithTies([...S.notes.values()].filter(n => !n.extra?.trashed_at).map(n => ({ id: n.tmdb_id, d: n.drama, avg: avgOf(n), global: n.global, title: n.drama?.title || "" })).filter(x => x.avg != null));
+    return C.rankWithTies([...S.notes.values()].filter(n => !n.extra?.trashed_at).map(n => ({ id: n.tmdb_id, d: n.drama, avg: avgOf(n), global: n.global, title: n.drama?.title || "", nc: Object.values(n.crit || {}).filter(num).length })).filter(x => x.avg != null));
   }
   const ids = memberIds(salon()), by = new Map();
   for (const p of visPub()) if (ids.includes(p.user_id)) { const a = avgOf(p); if (a == null) continue; const e = by.get(p.tmdb_id) || { id: p.tmdb_id, d: p.drama, avgs: [], gl: [] }; e.avgs.push(a); if (num(p.global)) e.gl.push(p.global); by.set(p.tmdb_id, e); }
@@ -169,7 +169,7 @@ function renderRank() {
     const filters = all.length > 5 ? `<div class="filters"><input class="search" id="rankQ" type="search" placeholder="Chercher dans le classement" value="${esc(rankQ)}" aria-label="Chercher dans le classement">${genres.length > 1 ? `<select id="rankG" aria-label="Filtrer par genre"><option value="">Tous les genres</option>${genres.map(g => `<option ${g === rankG ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>` : ""}</div>` : "";
     const top = items.slice(0, 3), filtered = rankQ || rankG;
     body = filters + (items.length >= 3 && !filtered ? `<div class="podium">${top.map((x, i) => `<button type="button" class="pod p${i + 1}" data-open="${x.id}">${poster(x.d, "w342")}<div class="m">${fmt(x.avg)}</div><div class="tt">${esc(x.title)}</div></button>`).join("")}</div>` : "")
-      + (items.length ? `<ul class="list">${items.map(x => `<li><button type="button" class="item" data-open="${x.id}"><span class="rk ${x.rank <= 3 ? "r" + x.rank : ""}">${x.rank}${x.tie ? "<small>=</small>" : ""}</span>${poster(x.d)}<span><span class="t">${esc(x.title)}</span><span class="s">${mode === "salon" ? `${x.n} avis${x.hidden ? ` · ${x.hidden} carte${x.hidden > 1 ? "s" : ""} à retourner` : ""}` : statLabel(S.notes.get(x.id)?.status)}</span></span><span class="score">${fmt(x.avg)}</span></button></li>`).join("")}</ul>` : `<p class="hint">Aucun drama ne correspond.</p>`);
+      + (items.length ? `<ul class="list">${items.map(x => `<li><button type="button" class="item" data-open="${x.id}"><span class="rk ${x.rank <= 3 ? "r" + x.rank : ""}">${x.rank}${x.tie ? "<small>=</small>" : ""}</span>${poster(x.d)}<span><span class="t">${esc(x.title)}</span><span class="s">${mode === "salon" ? `${x.n} avis${x.hidden ? ` · ${x.hidden} carte${x.hidden > 1 ? "s" : ""} à retourner` : ""}` : statLabel(S.notes.get(x.id)?.status) + (x.nc != null && x.nc < 3 ? ` · <span class="fragile">noté sur ${x.nc} critère${x.nc > 1 ? "s" : ""}</span>` : "")}</span></span><span class="score">${fmt(x.avg)}</span></button></li>`).join("")}</ul>` : `<p class="hint">Aucun drama ne correspond.</p>`);
   }
   // Mode pari : les dramas dont les notes sont encore cachées.
   if (mode === "salon" && s) {
@@ -392,8 +392,27 @@ async function saveNote(row) {
   const before = S.notes.get(row.tmdb_id);
   S.notes.set(row.tmdb_id, { ...before, ...row, updated_at: new Date().toISOString() });
   try { const r = await API.saveNote(clean(S.notes.get(row.tmdb_id))); S.notes.set(r.tmdb_id, { ...r, global: r.global == null ? null : Number(r.global), extra: r.extra || row.extra || {} }); syncProgress(S.notes.get(r.tmdb_id)); return r; }
-  catch (e) { if (before) S.notes.set(row.tmdb_id, before); else S.notes.delete(row.tmdb_id); throw e; }
+  catch (e) {
+    // Pas de réseau : on garde la note ici et on l'enverra dès que possible (rien n'est perdu).
+    if (isNetErr(e)) { unsentPut(clean(S.notes.get(row.tmdb_id))); offlineMode(true); return { queued: true }; }
+    if (before) S.notes.set(row.tmdb_id, before); else S.notes.delete(row.tmdb_id); throw e;
+  }
 }
+function isNetErr(e) { return !navigator.onLine || /failed to fetch|networkerror|load failed|network request failed|fetch|timeout|réseau/i.test(String(e?.message || e)); }
+let retryT = null;
+function offlineMode(on) {
+  const b = $("netbar");
+  if (on) { b.hidden = false; b.textContent = "Pas de réseau : tes notes sont gardées sur ce téléphone et partiront dès le retour de la connexion."; if (!retryT) retryT = setInterval(retryUnsent, 30000); }
+  else if (retryT) { clearInterval(retryT); retryT = null; }
+}
+async function retryUnsent() {
+  if (!S.user || !navigator.onLine) return;
+  const left = () => Object.keys(unsentAll()).filter(k => k.startsWith(S.user.id + ":")).length;
+  if (!left()) { offlineMode(false); return; }
+  await flushUnsent();
+  if (!left()) { offlineMode(false); $("netbar").hidden = true; toast("Connexion revenue : tes notes sont enregistrées ✓"); render(); }
+}
+window.addEventListener("online", () => setTimeout(retryUnsent, 800));
 const clean = n => ({ tmdb_id: n.tmdb_id, drama: n.drama || {}, crit: n.crit || {}, global: n.global ?? null, status: n.status || "a_voir", ep: n.ep ?? null, seen_at: n.seen_at || null, ...(v2() ? { extra: n.extra || {} } : {}) });
 const EMO = [["😍", "Coup de cœur"], ["😂", "Drôle"], ["😢", "Émouvant"], ["😱", "Choc"], ["😴", "Ennuyeux"], ["😡", "Agaçant"]];
 // Ressenti d'un épisode : une échelle de 5 smileys (les anciens émojis restent lus).
@@ -560,7 +579,7 @@ async function flushUnsent() {
   for (const [, { row, at }] of mine) {
     const cur = S.notes.get(row.tmdb_id);
     if ((!cur && !row.drama?.title) || (cur?.updated_at && new Date(cur.updated_at).getTime() > at)) { unsentDrop(row, at); continue; }   // déjà plus récent ailleurs
-    try { await saveNote(row); unsentDrop(row, at); sent++; } catch { break; }
+    try { const r = await saveNote(row); if (r?.queued) break; unsentDrop(row, at); sent++; } catch { break; }
   }
   return sent;
 }
@@ -576,7 +595,7 @@ function queueSave() {
 }
 async function doSave() {
   const row = clean(F), at = Date.now();
-  try { await saveNote(row); unsentDrop(row, at); if ($("fSave")) { $("fSave").textContent = "Enregistré ✓"; } if (!$("fiche").open) render(); }
+  try { const q = await saveNote(row); if (q?.queued) { if ($("fSave")) { $("fSave").textContent = "Gardé sur ce téléphone · envoi au retour du réseau"; $("fSave").className = "savest"; } return; } unsentDrop(row, at); if ($("fSave")) { $("fSave").textContent = "Enregistré ✓"; } if (!$("fiche").open) render(); }
   catch (e) { if ($("fSave")) { $("fSave").innerHTML = `Pas enregistré : ${esc(e.message)} <button type="button" class="btn link" data-resave>Réessayer</button>`; $("fSave").className = "savest bad"; } else toast("Une note n'a pas été enregistrée : " + e.message, () => openFiche(row.tmdb_id), "Ouvrir"); }
 }
 $("fiche").addEventListener("input", e => {
@@ -675,7 +694,7 @@ $("aQ").addEventListener("input", () => {
     try {
       const { results } = await API.tmdbSearch(q); if (my !== qSeq) return;
       $("aMsg").textContent = results.length ? "" : `Aucun drama trouvé pour « ${q} ». Essaie le titre original ou anglais.`;
-      $("aRes").innerHTML = results.map(r => `<li><button type="button" data-pick="${r.id}">${poster(r)}<span><b>${esc(r.title)}</b><span class="hint">${[r.original !== r.title ? esc(r.original) : "", r.year, r.country].filter(Boolean).join(" · ")}</span></span>${S.notes.has(r.id) ? `<span class="have">Dans ta liste</span>` : ""}</button></li>`).join("");
+      $("aRes").innerHTML = results.map(r => `<li><button type="button" data-pick="${r.id}">${poster(r)}<span><b>${esc(r.title)}</b><span class="sronly"> — </span><span class="hint">${[r.original !== r.title ? esc(r.original) : "", r.year, r.country].filter(Boolean).join(" · ")}</span></span>${S.notes.has(r.id) ? `<span class="have">Dans ta liste</span>` : ""}</button></li>`).join("");
     } catch (e) { if (my === qSeq) $("aMsg").textContent = e.message; }
   }, 350);
 });
@@ -1514,6 +1533,8 @@ async function startApp() {
   const code = store.get("dn-pending-code");
   if (code) { store.set("dn-pending-code", null); try { await joinCode(code); } catch {} }
   render();
+  // Comptage anonyme de l'usage : une fois par jour et par personne (version 10).
+  try { const d = new Date().toISOString().slice(0, 10); if (S.version >= 10 && store.get("dn-open-day") !== d + S.user.id) API.markOpen().then(() => store.set("dn-open-day", d + S.user.id)).catch(() => {}); } catch {}
   if (await flushUnsent()) { render(); toast("Des notes pas encore envoyées viennent d'être enregistrées."); }
   const ret = sessionStorage.getItem("dn-authret");
   if (ret) {

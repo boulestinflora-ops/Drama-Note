@@ -12,11 +12,13 @@ const dispName = id => String(S.names.get(id) || "").trim() || "Quelqu'un";
 
 // ---------- critères et statuts ----------
 const BASE = [["fem", "Héroïne"], ["masc", "Héros"], ["romance", "Romance"], ["drame", "Drame"], ["humour", "Humour"], ["perso2", "Second rôle"], ["alchimie", "Alchimie"], ["action", "Action"], ["longueur", "Longueur"], ["fin", "Fin"]];
-const EXTRA = [["ost", "OST", "La bande-son : les chansons qui restent en tête des semaines après."], ["mechant", "Méchant", "Un antagoniste qu'on adore détester, crédible et marquant."], ["seconds", "Seconds rôles", "Les amis, la famille, les collègues autour du couple."], ["couple2", "Couple secondaire", "La petite romance parallèle, parfois meilleure que la principale."], ["scenario", "Scénario", "L'intrigue tient-elle debout du premier au dernier épisode ?"], ["rythme", "Rythme", "Pas de ventre mou, pas d'épisodes de remplissage."], ["accroche", "Accroche", "Les deux premiers épisodes donnent-ils envie de continuer ?"], ["suspense", "Suspense", "Twists et cliffhangers qui obligent à lancer le suivant."], ["emotion", "Émotion", "Le compteur de mouchoirs."], ["realisation", "Réalisation", "Image, mise en scène, lumière."], ["decors", "Décors et costumes", "Les tenues, les lieux, l'époque."], ["rewatch", "Envie de revoir", "Le relancerais-tu demain depuis le début ?"]];
+const EXTRA = [["ost", "OST", "La bande-son : les chansons qui restent en tête des semaines après."], ["mechant", "Méchant", "Un antagoniste qu'on adore détester, crédible et marquant."], ["seconds", "Entourage", "Les amis, la famille, les collègues autour du couple."], ["couple2", "Couple secondaire", "La petite romance parallèle, parfois meilleure que la principale."], ["scenario", "Scénario", "L'intrigue tient-elle debout du premier au dernier épisode ?"], ["rythme", "Rythme", "Pas de ventre mou, pas d'épisodes de remplissage."], ["accroche", "Accroche", "Les deux premiers épisodes donnent-ils envie de continuer ?"], ["suspense", "Suspense", "Twists et cliffhangers qui obligent à lancer le suivant."], ["emotion", "Émotion", "Le compteur de mouchoirs."], ["realisation", "Réalisation", "Image, mise en scène, lumière."], ["decors", "Décors et costumes", "Les tenues, les lieux, l'époque."], ["rewatch", "Envie de revoir", "Le relancerais-tu demain depuis le début ?"]];
 const customCrit = () => (Array.isArray(S.meta?.custom) ? S.meta.custom : []).map(c => [c.k, c.l, c.d || "Critère créé par toi."]);
 const ALL = C.KEYS;
 const STAT = [["en_cours", "En cours"], ["vu", "Vu"], ["a_voir", "À voir"], ["pause", "En pause"], ["abandon", "Abandonné"]];
 const statLabel = s => STAT.find(x => x[0] === s)?.[1] || "À voir";
+// Nombre d'épisodes : celui corrigé à la main (TMDB se trompe parfois), sinon celui de TMDB.
+const totEps = n => n?.extra?.ep_total || n?.drama?.episodes || null;
 const avgOf = r => (r ? C.critAvg(r.crit, r.global) : null);
 const critAvgOnly = r => (r ? C.critAvg(r.crit) : null);   // moyenne des critères seuls (aide à la notation)
 const activeCrit = () => [...BASE, ...[...EXTRA, ...customCrit()].filter(x => (S.meta?.extras || []).includes(x[0]))];
@@ -77,6 +79,7 @@ async function loadAll() {
   const d = await API.loadAll();
   S.profile = d.profile || { name: "" }; S.meta = d.meta || { extras: [] };
   S.notes = new Map((d.notes || []).map(n => [n.tmdb_id, { ...n, global: n.global == null ? null : Number(n.global) }]));
+  S.base = new Map([...S.notes].map(([k, v]) => [k, structuredClone(v)]));   // dernier état connu du serveur (pour n'envoyer que les changements)
   S.salons = d.salons || []; S.names = new Map((d.profiles || []).map(p => [p.id, p.name]));
   S.published = (d.published || []).map(p => ({ ...p, global: p.global == null ? null : Number(p.global) }));
   S.guesses = (d.guesses || []).map(g => ({ ...g, value: g.value == null ? null : Number(g.value), real: g.real == null ? null : Number(g.real) }));
@@ -222,7 +225,7 @@ async function fillRuntimes(list) {
 }
 const runtimeOf = n => n.drama?.runtime || rtCache()[n.tmdb_id] || 60;
 function watchTime(live) {
-  const min = live.reduce((t, n) => t + (n.status === "vu" ? (n.drama?.episodes || n.ep || 0) : (n.ep || 0)) * runtimeOf(n), 0), h = Math.round(min / 60);
+  const min = live.reduce((t, n) => t + (n.status === "vu" ? (totEps(n) || n.ep || 0) : (n.ep || 0)) * runtimeOf(n), 0), h = Math.round(min / 60);
   return h >= 200 ? { v: `${Math.round(h / 24)} jours`, l: `de visionnage · ${h.toLocaleString("fr-FR")} h` } : { v: `${h} h`, l: "de visionnage" };
 }
 const newEps = n => { const a = airedCache()[n.tmdb_id]?.aired; return a ? Math.max(0, a - (n.ep || 0)) : 0; };
@@ -244,7 +247,7 @@ function renderList() {
   if (nudge) html += nudge;
   else if (!linked && live.length >= 5 && !store.get("dn-keyok-" + S.user.id)) html += `<div class="card keyrem"><b>🔑 Ta clé est-elle en lieu sûr ?</b><p class="hint">Tu as déjà ${live.length} dramas. Ton compte n'a pas d'e-mail : si ce navigateur est vidé ou si tu changes de téléphone, seule ta clé de récupération permet de tout retrouver.</p><div class="row"><button type="button" class="btn small jade" data-keyok>Oui, je l'ai gardée</button><button type="button" class="btn small ghost" data-newkey>Créer une nouvelle clé</button></div></div>`;
   // petit bilan
-  const vus = live.filter(n => n.status === "vu"), eps = live.reduce((t, n) => t + (n.status === "vu" ? (n.drama?.episodes || n.ep || 0) : (n.ep || 0)), 0), notes = vus.map(avgOf).filter(x => x != null);
+  const vus = live.filter(n => n.status === "vu"), eps = live.reduce((t, n) => t + (n.status === "vu" ? (totEps(n) || n.ep || 0) : (n.ep || 0)), 0), notes = vus.map(avgOf).filter(x => x != null);
   html += `<div class="lkpis"><div><b>${eps.toLocaleString("fr-FR")}</b><small>épisodes vus</small></div>${(() => { const w = watchTime(live); return `<div><b>${w.v}</b><small>${w.l}</small></div>`; })()}<div><b>${notes.length ? fmt(notes.reduce((a, b) => a + b, 0) / notes.length) : "–"}</b><small>ma moyenne</small></div></div>`;
   fillRuntimes(live.filter(n => n.status === "vu" || n.ep));
   // onglets de statut (seulement ceux qui ont des dramas)
@@ -261,7 +264,7 @@ function renderList() {
   if (!g.length) html += `<p class="hint">${elsewhere ? `Pas dans cet onglet, mais dans ${[...new Set(all.map(n => n.status || "a_voir"))].map(statLabel).map(l => `« ${l} »`).join(", ")}.` : qTrim ? "Pas encore dans tes dramas." : "Aucun drama ne correspond."}${filt ? ` <button type="button" class="btn link" data-lreset>Tout afficher</button>` : ""}</p>`;
   else if (listSt === "en_cours") {
     html += `<div class="eclist">${g.map(n => {
-      const tot = n.drama?.episodes, ep = n.ep || 0, ne = newEps(n), na = nextAir(n), rw = n.extra?.rewatching, stale = Date.now() - new Date(watchedAt(n)).getTime() > STALE && !(n.extra?.stale_ok && Date.now() - new Date(n.extra.stale_ok).getTime() < STALE);
+      const tot = totEps(n), ep = n.ep || 0, ne = newEps(n), na = nextAir(n), rw = n.extra?.rewatching, stale = Date.now() - new Date(watchedAt(n)).getTime() > STALE && !(n.extra?.stale_ok && Date.now() - new Date(n.extra.stale_ok).getTime() < STALE);
       return `<div class="ec" data-open="${n.tmdb_id}" role="button" tabindex="0" data-qa="${n.tmdb_id}">${poster(n.drama)}<div class="ecb"><div class="ect"><b>${esc(n.drama?.title)}</b>${ne ? `<em class="new">${ne === 1 ? "Nouvel épisode" : `${ne} épisodes à voir`}</em>` : ""}</div><small>${[rw ? "Revisionnage" : "", ...(n.drama?.platforms || []).slice(0, 1).map(esc), na ? `prochain épisode ${na}` : ""].filter(Boolean).join(" · ")}</small><div class="prog2"><i style="width:${tot ? Math.min(100, ep / tot * 100) : 0}%"></i></div><div class="ecf"><span>Épisode <b>${ep}</b>${tot ? ` sur ${tot}` : ""}</span><button type="button" class="plus1b" data-ep1="${n.tmdb_id}" aria-label="Épisode suivant de ${esc(n.drama?.title)}">+1 épisode</button></div></div>${stale && epAsk?.id !== n.tmdb_id ? `<div class="stale"><span>Pas avancé depuis 3 semaines. Toujours en cours ?</span><button type="button" class="btn small" data-stale="${n.tmdb_id}" data-ans="oui">Oui</button><button type="button" class="btn small ghost" data-stale="${n.tmdb_id}" data-ans="pause">En pause</button></div>` : ""}${epAsk?.id === n.tmdb_id ? `<div class="epask"><span>Épisode ${epAsk.ep} ?</span>${EPS.map(([e, l]) => `<button type="button" data-epq="${e}" aria-label="${l}" title="${l}">${e}</button>`).join("")}<button type="button" class="x2" data-epq="" aria-label="Plus tard">✕</button></div>` : ""}</div>`;
     }).join("")}</div>`;
     refreshAired(g);
@@ -371,7 +374,7 @@ document.addEventListener("input", e => { if (e.target.id === "listQ") { listQ =
 // Écrit une note (avec mise à jour immédiate de l'écran) ; en cas d'échec, l'écran revient en arrière.
 // La course : je partage (si je l'ai choisi) l'épisode où j'en suis dans mes dramas en cours.
 const shareProg = () => v7() && !!S.meta?.prefs?.progress;
-function progRow(n) { return { tmdb_id: n.tmdb_id, ep: n.ep || 0, total: n.drama?.episodes || null, title: (n.drama?.title || "").slice(0, 200), poster: (n.drama?.poster || "").slice(0, 200) || null }; }
+function progRow(n) { return { tmdb_id: n.tmdb_id, ep: n.ep || 0, total: totEps(n) || null, title: (n.drama?.title || "").slice(0, 200), poster: (n.drama?.poster || "").slice(0, 200) || null }; }
 function syncProgress(n) {
   if (!shareProg() || !n) return;
   const live = n.status === "en_cours" && !n.extra?.trashed_at;
@@ -388,15 +391,43 @@ async function setShareProg(on) {
     await loadAll(); render(); toast(on ? "Ta progression est partagée avec tes salons." : "Ta progression n'est plus partagée.");
   } catch {}
 }
-async function saveNote(row) {
+async function saveNote(row, patch) {
   const before = S.notes.get(row.tmdb_id);
+  // Version 11 : on n'envoie que ce que la personne a changé ; un autre téléphone ne se fait plus écraser.
+  const p = patch || (before ? noteDiff(clean(before), clean({ ...before, ...row })) : null);
   S.notes.set(row.tmdb_id, { ...before, ...row, updated_at: new Date().toISOString() });
-  try { const r = await API.saveNote(clean(S.notes.get(row.tmdb_id))); S.notes.set(r.tmdb_id, { ...r, global: r.global == null ? null : Number(r.global), extra: r.extra || row.extra || {} }); syncProgress(S.notes.get(r.tmdb_id)); return r; }
+  try {
+    let r = null;
+    if (p && S.version >= 11) { if (!Object.keys(p).length) return before; r = await API.patchNote(row.tmdb_id, p); }
+    if (!r) r = await API.saveNote(clean(S.notes.get(row.tmdb_id)));
+    const fixed = { ...r, global: r.global == null ? null : Number(r.global), extra: r.extra || row.extra || {} };
+    S.notes.set(r.tmdb_id, fixed); (S.base ||= new Map()).set(r.tmdb_id, structuredClone(fixed)); syncProgress(fixed); return r;
+  }
   catch (e) {
     // Pas de réseau : on garde la note ici et on l'enverra dès que possible (rien n'est perdu).
-    if (isNetErr(e)) { unsentPut(clean(S.notes.get(row.tmdb_id))); offlineMode(true); return { queued: true }; }
+    if (isNetErr(e)) { unsentPut(clean(S.notes.get(row.tmdb_id)), p); offlineMode(true); return { queued: true }; }
     if (before) S.notes.set(row.tmdb_id, before); else S.notes.delete(row.tmdb_id); throw e;
   }
+}
+// Ce qui diffère entre deux versions d'une fiche (critères, champs, épisodes) ; null = effacé.
+function noteDiff(a, b) {
+  const p = {}, same = (x, y) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null);
+  const objDiff = (x = {}, y = {}) => { const d = {}; for (const k of new Set([...Object.keys(x || {}), ...Object.keys(y || {})])) if (!same(x?.[k], y?.[k])) d[k] = y?.[k] ?? null; return d; };
+  const c = objDiff(a.crit, b.crit); if (Object.keys(c).length) p.crit = c;
+  for (const k of ["global", "status", "ep", "seen_at"]) if (!same(a[k] ?? null, b[k] ?? null)) p[k] = b[k] ?? null;
+  if (!same(a.drama, b.drama)) p.drama = b.drama || {};
+  if ("extra" in b) {
+    const ea = { ...(a.extra || {}) }, eb = { ...(b.extra || {}) }, epa = ea.eps || {}, epb = eb.eps || {}; delete ea.eps; delete eb.eps;
+    const e = objDiff(ea, eb), ep = objDiff(epa, epb); if (Object.keys(ep).length) e.eps = ep; if (Object.keys(e).length) p.extra = e;
+  }
+  return p;
+}
+function applyPatch(n, p) {
+  if (!p) return {}; const o = {}, strip = x => Object.fromEntries(Object.entries(x).filter(([, v]) => v != null));
+  if (p.crit) o.crit = strip({ ...(n.crit || {}), ...p.crit });
+  for (const k of ["drama", "global", "status", "ep", "seen_at"]) if (k in p) o[k] = p[k];
+  if (p.extra) { const { eps, ...rest } = p.extra; o.extra = strip({ ...(n.extra || {}), ...rest }); if (eps) o.extra.eps = strip({ ...(n.extra?.eps || {}), ...eps }); }
+  return o;
 }
 function isNetErr(e) { return !navigator.onLine || /failed to fetch|networkerror|load failed|network request failed|fetch|timeout|réseau/i.test(String(e?.message || e)); }
 let retryT = null;
@@ -438,7 +469,7 @@ function finishRow(n) {
 }
 async function nextEp(id) {
   const n = S.notes.get(id); if (!n) return;
-  const tot = n.drama?.episodes, ep = (n.ep || 0) + 1, done = tot && ep >= tot;
+  const tot = totEps(n), ep = (n.ep || 0) + 1, done = tot && ep >= tot;
   if (done) return finishSheet(n, tot);
   const row = { ...n, ep: tot ? Math.min(ep, tot) : ep, extra: { ...n.extra, ep_at: new Date().toISOString() } };
   try { await act(() => saveNote(row)); } catch { render(); return; } render();
@@ -469,7 +500,7 @@ let F = null, saveT = null, saving = Promise.resolve();
 function openFiche(id) {
   id = Number(id); const n = S.notes.get(id);
   F = n ? structuredClone(n) : { tmdb_id: id, drama: dramaOf(id), crit: {}, status: null, isNew: true };
-  F.extra = F.extra || {}; F.guide = null;
+  F.extra = F.extra || {}; F.guide = null; F._orig = n ? clean(n) : null;
   paintFiche(); if (!$("fiche").open) $("fiche").showModal();
   if (n) refreshDrama(n);
 }
@@ -504,14 +535,14 @@ async function refreshDrama(n) {
   try {
     const d = await API.tmdbDetails(n.tmdb_id);
     const drama = { ...n.drama, title: d.title || n.drama.title, original: d.original, year: d.year, poster: d.poster, episodes: d.episodes, genres: d.genres, platforms: d.platforms, country: d.country, runtime: d.runtime || null, fetched_at: Date.now() };
-    const changed = drama.episodes !== n.drama?.episodes || JSON.stringify(drama.platforms) !== JSON.stringify(n.drama?.platforms);
+    const changed = drama.episodes !== totEps(n) || JSON.stringify(drama.platforms) !== JSON.stringify(n.drama?.platforms);
     await saveNote({ ...S.notes.get(n.tmdb_id), drama });
     if (F && F.tmdb_id === n.tmdb_id) { F.drama = drama; if (changed) paintFicheKeep(); }
   } catch {}
 }
 const dateIn = iso => (iso ? new Date(iso).toISOString().slice(0, 10) : "");
 function paintFiche(msg) {
-  const d = F.drama || {}, has = !F.isNew, pub = myPub().get(F.tmdb_id), x = F.extra || {}, tot = d.episodes;
+  const d = F.drama || {}, has = !F.isNew, pub = myPub().get(F.tmdb_id), x = F.extra || {}, tot = totEps(F);
   const same = pub && JSON.stringify(pub.crit || {}) === JSON.stringify(F.crit || {}) && (pub.global ?? null) === (F.global ?? null);
   let h = `<div class="grab" aria-hidden="true"></div><div class="fh2">${poster(d, "w342")}<div><h2 id="fT">${esc(d.title)}</h2><small>${[d.year, tot ? tot + " épisodes" : "", (d.platforms || [])[0] ? esc(d.platforms[0]) : ""].filter(Boolean).join(" · ")}${d.original && d.original !== d.title ? `<br>${esc(d.original)}` : ""}</small></div>${has ? `<button type="button" class="more" data-fmore aria-label="Plus d'actions" aria-expanded="${!!F.menu}">⋯</button>` : ""}<button type="button" class="more x3" data-close aria-label="Fermer">✕</button></div>`;
   if (!has) {
@@ -521,7 +552,7 @@ function paintFiche(msg) {
   if (F.guide != null) { $("fiche").innerHTML = h + guidePanel(); return; }
   const st = F.status || "a_voir";
   // le menu ⋯ se place dans l'en-tête de la fiche (juste sous le bouton)
-  if (F.menu) h = h.slice(0, h.lastIndexOf("</div>")) + `<div class="menu2" role="menu"><button type="button" role="menuitem" data-ffav>${x.fav ? "★ Retirer des coups de cœur" : "☆ Coup de cœur"}</button>${st === "vu" && v2() ? `<button type="button" role="menuitem" data-rewatch>▶ Je le revois</button>` : ""}${st === "pause" || st === "abandon" ? `<button type="button" role="menuitem" data-st="en_cours">▶ Reprendre</button>` : ""}${st !== "pause" ? `<button type="button" role="menuitem" data-st="pause">⏸ Mettre en pause</button>` : ""}${st !== "abandon" ? `<button type="button" role="menuitem" data-st="abandon">✕ Abandonné</button>` : ""}<button type="button" role="menuitem" data-rematch>⇄ Pas le bon drama ?</button><button type="button" role="menuitem" class="rd" data-del>🗑 ${v2() ? "Mettre à la corbeille" : "Retirer de mes dramas"}</button></div>` + "</div>";
+  if (F.menu) h = h.slice(0, h.lastIndexOf("</div>")) + `<div class="menu2" role="menu"><button type="button" role="menuitem" data-ffav>${x.fav ? "★ Retirer des coups de cœur" : "☆ Coup de cœur"}</button>${st === "vu" && v2() ? `<button type="button" role="menuitem" data-rewatch>▶ Je le revois</button>` : ""}${st === "pause" || st === "abandon" ? `<button type="button" role="menuitem" data-st="en_cours">▶ Reprendre</button>` : ""}${st !== "pause" ? `<button type="button" role="menuitem" data-st="pause">⏸ Mettre en pause</button>` : ""}${st !== "abandon" ? `<button type="button" role="menuitem" data-st="abandon">✕ Abandonné</button>` : ""}<button type="button" role="menuitem" data-rematch>⇄ Pas le bon drama ?</button>${has && v2() ? `<button type="button" role="menuitem" data-eptot>✎ Corriger le nombre d'épisodes</button>` : ""}<button type="button" role="menuitem" class="rd" data-del>🗑 ${v2() ? "Mettre à la corbeille" : "Retirer de mes dramas"}</button></div>` + "</div>";
   const other = st === "pause" ? "En pause" : st === "abandon" ? "Abandonné" : "";
   h += `<div class="segs" role="group" aria-label="Statut">${[["en_cours", "En cours"], ["vu", "Vu"], ["a_voir", "À voir"]].map(([k, l]) => `<button type="button" data-st="${k}" aria-pressed="${st === k}">${l}</button>`).join("")}<button type="button" data-fmore aria-pressed="${!!other}" aria-label="Autres statuts">${other || "⋯"}</button></div>`;
   if (st === "vu") h += `<div class="line"><label for="fSeen">Vu le</label><input type="date" id="fSeen" value="${dateIn(F.seen_at)}" max="${dateIn(new Date().toISOString())}"></div>${(x.rewatches || []).length ? `<p class="hint">Revu ${x.rewatches.length} fois : ${x.rewatches.map(r => new Date(r).toLocaleDateString("fr-FR", { month: "short", year: "numeric" })).join(", ")}</p>` : ""}`;
@@ -572,14 +603,28 @@ function setCrit(k, v) {
 // puis envoyé. Si l'appli est fermée ou le réseau coupé avant l'envoi, il repart à la prochaine ouverture.
 const UNSENT = "dn-unsent";
 function unsentAll() { try { return JSON.parse(localStorage.getItem(UNSENT) || "{}") || {}; } catch { return {}; } }
-function unsentPut(row) { if (!S.user) return; try { const u = unsentAll(); u[S.user.id + ":" + row.tmdb_id] = { row, at: Date.now() }; localStorage.setItem(UNSENT, JSON.stringify(u)); } catch {} }
+function unsentPut(row, patch) {
+  if (!S.user) return;
+  try {
+    const u = unsentAll(), k = S.user.id + ":" + row.tmdb_id, old = u[k];
+    const pt = patch ? (old?.patch ? mergePatch(old.patch, patch) : old && !old.patch ? null : patch) : null;
+    u[k] = { row, patch: pt, at: Date.now() }; localStorage.setItem(UNSENT, JSON.stringify(u));
+  } catch {}
+}
+function mergePatch(a, b) {
+  const o = { ...a, ...b };
+  if (a.crit || b.crit) o.crit = { ...(a.crit || {}), ...(b.crit || {}) };
+  if (a.extra || b.extra) { o.extra = { ...(a.extra || {}), ...(b.extra || {}) }; if (a.extra?.eps || b.extra?.eps) o.extra.eps = { ...(a.extra?.eps || {}), ...(b.extra?.eps || {}) }; }
+  return o;
+}
 function unsentDrop(row, at) { if (!S.user) return; try { const u = unsentAll(), k = S.user.id + ":" + row.tmdb_id; if (u[k] && (!at || u[k].at <= at)) { delete u[k]; localStorage.setItem(UNSENT, JSON.stringify(u)); } } catch {} }
 async function flushUnsent() {
   if (!S.user) return 0; const u = unsentAll(), mine = Object.entries(u).filter(([k]) => k.startsWith(S.user.id + ":")); let sent = 0;
-  for (const [, { row, at }] of mine) {
+  for (const [, { row, patch, at }] of mine) {
     const cur = S.notes.get(row.tmdb_id);
-    if ((!cur && !row.drama?.title) || (cur?.updated_at && new Date(cur.updated_at).getTime() > at)) { unsentDrop(row, at); continue; }   // déjà plus récent ailleurs
-    try { const r = await saveNote(row); if (r?.queued) break; unsentDrop(row, at); sent++; } catch { break; }
+    // Sans liste de changements (ancien format), une fiche plus récente ailleurs l'emporte.
+    if ((!cur && !row.drama?.title) || (!patch && cur?.updated_at && new Date(cur.updated_at).getTime() > at)) { unsentDrop(row, at); continue; }
+    try { const r = await saveNote(cur ? { ...cur, ...applyPatch(cur, patch) } : row, cur ? patch : undefined); if (r?.queued) break; unsentDrop(row, at); sent++; } catch { break; }
   }
   return sent;
 }
@@ -587,15 +632,16 @@ async function flushUnsent() {
 function flushNow() { if (saveT) { clearTimeout(saveT); saveT = null; if (F && !F.isNew) saving = doSave(); } }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushNow(); });
 window.addEventListener("pagehide", flushNow);
+function ficheDiff() { return F?._orig ? noteDiff(F._orig, clean(F)) : undefined; }
 function queueSave() {
-  if (F && !F.isNew) unsentPut(clean(F));
+  if (F && !F.isNew) unsentPut(clean(F), ficheDiff());
   $("fSave") && ($("fSave").textContent = "Enregistrement…", $("fSave").className = "savest");
   clearTimeout(saveT);
   saveT = setTimeout(() => { saveT = null; saving = doSave(); }, 450);
 }
 async function doSave() {
-  const row = clean(F), at = Date.now();
-  try { const q = await saveNote(row); if (q?.queued) { if ($("fSave")) { $("fSave").textContent = "Gardé sur ce téléphone · envoi au retour du réseau"; $("fSave").className = "savest"; } return; } unsentDrop(row, at); if ($("fSave")) { $("fSave").textContent = "Enregistré ✓"; } if (!$("fiche").open) render(); }
+  const row = clean(F), at = Date.now(), patch = ficheDiff();
+  try { const q = await saveNote(row, patch); if (!q?.queued && F && F.tmdb_id === row.tmdb_id) F._orig = row; if (q?.queued) { if ($("fSave")) { $("fSave").textContent = "Gardé sur ce téléphone · envoi au retour du réseau"; $("fSave").className = "savest"; } return; } unsentDrop(row, at); if ($("fSave")) { $("fSave").textContent = "Enregistré ✓"; } if (!$("fiche").open) render(); }
   catch (e) { if ($("fSave")) { $("fSave").innerHTML = `Pas enregistré : ${esc(e.message)} <button type="button" class="btn link" data-resave>Réessayer</button>`; $("fSave").className = "savest bad"; } else toast("Une note n'a pas été enregistrée : " + e.message, () => openFiche(row.tmdb_id), "Ouvrir"); }
 }
 $("fiche").addEventListener("input", e => {
@@ -617,7 +663,7 @@ $("fiche").addEventListener("click", async e => {
   if (t.dataset.addst) {
     const st = t.dataset.addst, d = { ...F.drama, fetched_at: F.drama?.fetched_at || Date.now() };
     F = { tmdb_id: F.tmdb_id, drama: d, crit: {}, status: st, ep: st === "en_cours" ? 0 : null, seen_at: st === "vu" ? new Date().toISOString() : null, extra: {} };
-    try { await act(() => saveNote(clean(F)), "Ajout impossible"); F = structuredClone(S.notes.get(F.tmdb_id)); F.extra = F.extra || {}; paintFiche("Ajouté à ta liste ✓"); } catch {}
+    try { await act(() => saveNote(clean(F)), "Ajout impossible"); F = structuredClone(S.notes.get(F.tmdb_id)); F.extra = F.extra || {}; F._orig = clean(F); paintFiche("Ajouté à ta liste ✓"); } catch {}
     return;
   }
   if (t.hasAttribute("data-ffav")) { F.extra = { ...F.extra, fav: !F.extra?.fav }; F.menu = false; paintFicheKeep(); queueSave(); toast(F.extra.fav ? "★ Ajouté à tes coups de cœur." : "Retiré de tes coups de cœur."); return; }
@@ -637,7 +683,7 @@ $("fiche").addEventListener("click", async e => {
     paintFicheKeep(); queueSave(); return;
   }
   if (t.hasAttribute("data-epp") || t.hasAttribute("data-epm")) {
-    const tot = F.drama?.episodes; F.ep = Math.max(0, (F.ep || 0) + (t.hasAttribute("data-epp") ? 1 : -1)); if (tot) F.ep = Math.min(F.ep, tot); F.extra = { ...F.extra, ep_at: new Date().toISOString() };
+    const tot = totEps(F); F.ep = Math.max(0, (F.ep || 0) + (t.hasAttribute("data-epp") ? 1 : -1)); if (tot) F.ep = Math.min(F.ep, tot); F.extra = { ...F.extra, ep_at: new Date().toISOString() };
     if (tot && F.ep >= tot && t.hasAttribute("data-epp")) { Object.assign(F, finishRow(F)); toast(`Dernier épisode ! « ${F.drama.title} » est rangé dans tes Vus : donne-lui ta note.`); }
     paintFicheKeep(); queueSave(); return;
   }
@@ -659,6 +705,18 @@ $("fiche").addEventListener("click", async e => {
     return;
   }
   if (t.hasAttribute("data-rematch")) return rematch();
+  if (t.hasAttribute("data-eptot")) {
+    F.menu = false; paintFiche();
+    const tmdb = F.drama?.episodes, cur = totEps(F);
+    const v = await askText("Nombre d'épisodes", `Le vrai nombre d'épisodes${tmdb ? ` (TMDB en indique ${tmdb})` : ""}. Laisse vide pour revenir à TMDB.`, cur ? String(cur) : "", "Enregistrer", 4);
+    if (v == null) return;
+    const nb = parseInt(String(v).trim(), 10);
+    if (String(v).trim() && !(nb > 0 && nb <= 5000)) { toast("Indique un nombre entre 1 et 5000."); return; }
+    F.extra = { ...(F.extra || {}), ep_total: String(v).trim() && nb !== tmdb ? nb : null };
+    if (F.extra.ep_total == null) delete F.extra.ep_total;
+    const t2 = totEps(F); if (t2 && F.ep > t2) F.ep = t2;
+    paintFiche(); queueSave(); render(); toast(`${t2 || "?"} épisodes pour ce drama.`); return;
+  }
   if (t.hasAttribute("data-del")) {
     const id = F.tmdb_id, title = F.drama?.title, pubd = myPub().has(id);
     clearTimeout(saveT); saveT = null;
@@ -829,7 +887,7 @@ function courseHtml(p, name) {
   if (!hers.size) return `<div class="sec course"><h4>La course</h4><p class="hint">${esc(name)} ne partage pas encore sa progression. Dès qu'elle l'activera dans Plus, vos dramas en cours en commun apparaîtront ici.</p></div>`;
   const bar = (ep, tot, cls) => `<div class="cbar ${cls}"><i style="width:${tot ? Math.min(100, ep / tot * 100) : 0}%"></i></div>`;
   return `<div class="sec course"><h4>La course</h4>${both.map(n => {
-    const me = n.ep || 0, her = hers.get(n.tmdb_id).ep || 0, tot = n.drama?.episodes || hers.get(n.tmdb_id).total, d = me - her;
+    const me = n.ep || 0, her = hers.get(n.tmdb_id).ep || 0, tot = totEps(n) || hers.get(n.tmdb_id).total, d = me - her;
     const msg = d === 0 ? "À égalité : vous êtes au même épisode !" : d > 0 ? `Tu as ${d} épisode${d > 1 ? "s" : ""} d'avance.` : `Plus que ${-d} épisode${d < -1 ? "s" : ""} pour rattraper ${esc(name)} !`;
     return `<button type="button" class="crs" data-open="${n.tmdb_id}">${poster(n.drama)}<div><b>${esc(n.drama?.title)}</b><div class="crow2"><span>Toi</span>${bar(me, tot, "me")}<em>ép. ${me}</em></div><div class="crow2"><span>${esc(name)}</span>${bar(her, tot, "her")}<em>ép. ${her}</em></div><small class="${d < 0 ? "behind" : ""}">${msg}</small></div></button>`;
   }).join("") || `<p class="hint">Vous ne suivez pas encore le même drama en ce moment.</p>`}${onlyHer.length ? `<p class="q">${esc(name)} regarde aussi</p><div class="also">${onlyHer.map(r => `<span>${esc(r.title || "")} <em>ép. ${r.ep}${r.total ? `/${r.total}` : ""}</em></span>`).join("")}</div>` : ""}</div>`;
@@ -872,7 +930,7 @@ function badgesHtml(D) {
 }
 function renderDuo() {
   const s = salon(), el = $("v-ensemble");
-  if (!s) { el.innerHTML = `<h2 class="vt">Le salon</h2><div class="empty">${emptyArt("dice")}<h3>Le jeu se joue à deux</h3><p>Crée un salon et envoie sa clé à un·e ami·e, ou entre la clé que l'on t'a donnée.</p><div class="row center"><button class="btn gold" data-salons="create">Créer un salon</button><button class="btn" data-salons="join">J'ai une clé</button></div></div>`; return; }
+  if (!s) { el.innerHTML = `<h2 class="vt">Le salon</h2><div class="empty">${emptyArt("dice")}<h3>Le jeu se joue entre ami·es</h3><p>Crée un salon et envoie sa clé à un·e ami·e, ou entre la clé que l'on t'a donnée.</p><div class="row center"><button class="btn gold" data-salons="create">Créer un salon</button><button class="btn" data-salons="join">J'ai une clé</button></div></div>`; return; }
   const p = partner();
   if (!p) { el.innerHTML = `<h2 class="vt">Le salon</h2><div class="empty">${emptyArt("rings")}<h3>Tu es seul·e dans « ${esc(s.name)} »</h3><p>Donne cette clé à ton ami·e : elle l'entre dans l'appli (ou ouvre le lien d'invitation) et vous pouvez jouer.</p>${keyBox(s)}</div>`; return; }
   const D = duoStats(p), name = dispName(p), others = memberIds(s).filter(u => u !== S.user.id);
@@ -934,7 +992,7 @@ const TIERS = [["S", "#d4224c"], ["A", "#ec5577"], ["B", "#f2c45a"], ["C", "#4fa
 const tierFor = a => (a >= 9 ? "S" : a >= 8 ? "A" : a >= 6.5 ? "B" : a >= 5 ? "C" : "D");
 const yearOf = iso => (iso ? new Date(iso).getFullYear() : null);
 function countBy(list) { const m = new Map(); for (const x of list) m.set(x, (m.get(x) || 0) + 1); return [...m].sort((a, b) => b[1] - a[1]); }
-const epsSeen = n => (n.status === "vu" ? (n.drama?.episodes || n.ep || 0) : n.ep || 0) + (n.extra?.rewatches || []).length * (n.drama?.episodes || 0);
+const epsSeen = n => (n.status === "vu" ? (totEps(n) || n.ep || 0) : n.ep || 0) + (n.extra?.rewatches || []).length * (totEps(n) || 0);
 // Moyenne de chaque critère de base sur une liste de notations.
 function critMeans(list) { return BASE.map(([k, l]) => { const v = list.map(n => n.crit?.[k]).filter(num); return [l, v.length ? C.mean(v) : null]; }); }
 function radar(series) {   // series : [{ label, color, vals: [[label, value]] }]
@@ -1022,7 +1080,7 @@ function bilanData(y) {
   const fin = liveNotes().filter(n => n.status === "vu" && yearOf(n.seen_at) === y);
   const rew = liveNotes().filter(n => (n.extra?.rewatches || []).some(r => yearOf(r) === y));
   const noted = fin.filter(n => avgOf(n) != null), top = noted.slice().sort((a, b) => avgOf(b) - avgOf(a)).slice(0, 3);
-  return { y, fin, rew, top, avg: noted.length ? C.mean(noted.map(avgOf)) : null, genre: countBy(fin.flatMap(n => genresOf(n.drama)))[0]?.[0], eps: fin.reduce((t, n) => t + (n.drama?.episodes || 0), 0) };
+  return { y, fin, rew, top, avg: noted.length ? C.mean(noted.map(avgOf)) : null, genre: countBy(fin.flatMap(n => genresOf(n.drama)))[0]?.[0], eps: fin.reduce((t, n) => t + (totEps(n) || 0), 0) };
 }
 function bilanView() {
   const years = [...new Set(liveNotes().flatMap(n => [yearOf(n.seen_at), ...(n.extra?.rewatches || []).map(yearOf)]).filter(Boolean))].sort((a, b) => b - a);
@@ -1118,8 +1176,8 @@ function renderPlus() {
     <form class="field" id="joinF"><label for="jCode">Rejoindre avec une clé</label><div class="row"><input id="jCode" maxlength="12" placeholder="Ex. : K7PQ2MX" autocapitalize="characters" style="flex:1;text-transform:uppercase"><button class="btn small">Rejoindre</button></div></form></div>`;
   h += `<div class="card"><h3>Mon prénom</h3><form class="field" id="nameF"><label for="pName">Ce que voient les personnes de tes salons</label><div class="row"><input id="pName" maxlength="40" value="${esc(S.profile?.name)}" style="flex:1" required><button class="btn small">Enregistrer</button></div></form></div>`;
   const cust = customCrit();
-  h += `<div class="card"><h3>Critères en plus</h3><p class="hint">Les dix critères de base sont toujours là. Coche ceux que tu veux noter en plus.</p><div class="xtr">${[...EXTRA, ...cust].map(([k, l, d]) => `<label><input type="checkbox" data-extra="${k}" ${ex.includes(k) ? "checked" : ""}><b>${esc(l)}${k.startsWith("c_") ? ` <span class="tag">perso</span>` : ""}</b><small>${esc(d)}</small>${k.startsWith("c_") ? `<button type="button" class="btn link small" data-cdel="${k}">Supprimer</button>` : ""}</label>`).join("")}</div>`
-    + (v2() ? (cust.length < 6 ? `<form class="field" id="critF"><label for="critN">Créer ton propre critère</label><div class="row"><input id="critN" maxlength="24" placeholder="Ex. : Bromance" style="flex:1"><button class="btn small">Créer</button></div><input id="critD" maxlength="80" placeholder="En une phrase, ce que tu notes (facultatif)" class="search" style="margin-top:6px"></form>` : `<p class="hint">Tu as déjà 6 critères à toi.</p>`) : NEED_V2) + `</div>`;
+  h += `<details class="card xdet" id="xDet" ${xOpen ? "open" : ""}><summary><h3>Critères en plus</h3><span class="hint">${ex.length ? `${ex.length} choisi${ex.length > 1 ? "s" : ""}` : "Aucun pour l'instant"} · toucher pour ${xOpen ? "replier" : "voir"}</span></summary><p class="hint">Les dix critères de base sont toujours là. Coche ceux que tu veux noter en plus.</p><div class="xtr">${[...EXTRA, ...cust].map(([k, l, d]) => `<label><input type="checkbox" data-extra="${k}" ${ex.includes(k) ? "checked" : ""}><b>${esc(l)}${k.startsWith("c_") ? ` <span class="tag">perso</span>` : ""}</b><small>${esc(d)}</small>${k.startsWith("c_") ? `<button type="button" class="btn link small" data-cdel="${k}">Supprimer</button>` : ""}</label>`).join("")}</div>`
+    + (v2() ? (cust.length < 6 ? `<form class="field" id="critF"><label for="critN">Créer ton propre critère</label><div class="row"><input id="critN" maxlength="24" placeholder="Ex. : Bromance" style="flex:1"><button class="btn small">Créer</button></div><input id="critD" maxlength="80" placeholder="En une phrase, ce que tu notes (facultatif)" class="search" style="margin-top:6px"></form>` : `<p class="hint">Tu as déjà 6 critères à toi.</p>`) : NEED_V2) + `</details>`;
   h += `<div class="card"><h3>Ma clé de récupération</h3><p class="hint">C'est elle qui permet de retrouver ton compte sur un autre appareil. Perdue ? Crée-en une nouvelle : l'ancienne ne marchera plus.</p><button type="button" class="btn small gold" data-newkey>Créer une nouvelle clé</button></div>`;
   h += `<div class="card"><h3>Mes données</h3><p class="hint">Tes notes t'appartiennent : télécharge-les quand tu veux (JSON pour les restaurer, CSV pour un tableur).</p><div class="row"><button type="button" class="btn small ghost" data-export>Sauvegarde (JSON)</button><button type="button" class="btn small ghost" data-csv>Tableau (CSV)</button><button type="button" class="btn small ghost" data-restore>Restaurer une sauvegarde</button></div><input type="file" id="restoreF" accept=".json,application/json" hidden></div>`;
   h += `<div class="card"><h3>Importer des dramas</h3><p class="hint">Depuis un tableau CSV (avec une colonne « Titre »), une simple liste de titres (un par ligne) ou une ancienne sauvegarde Drama notes. Tu vérifies chaque drama retrouvé avant l'import.</p><button type="button" class="btn small gold" data-import>Choisir un fichier</button><input type="file" id="importF" accept=".json,.csv,.txt,application/json,text/csv,text/plain" hidden></div>`;
@@ -1179,7 +1237,7 @@ function exportCsv() {
   const crit = [...BASE, ...EXTRA, ...customCrit()], q = v => { const s = v == null ? "" : String(v); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const n2 = v => (num(v) ? String(v).replace(".", ",") : "");
   const head = ["Titre", "Titre original", "Année", "Statut", "Épisode", "Épisodes", "Vu le", "Moyenne", "Note d'ensemble", ...crit.map(c => c[1]), "Genres", "Plateformes", "Revisionnages"];
-  const rows = liveNotes().map(n => [n.drama?.title, n.drama?.original, n.drama?.year, statLabel(n.status), n.ep, n.drama?.episodes, n.seen_at ? n.seen_at.slice(0, 10) : "", n2(avgOf(n)), n2(n.global), ...crit.map(c => n2(n.crit?.[c[0]])), (n.drama?.genres || []).join(", "), (n.drama?.platforms || []).join(", "), (n.extra?.rewatches || []).length || ""]);
+  const rows = liveNotes().map(n => [n.drama?.title, n.drama?.original, n.drama?.year, statLabel(n.status), n.ep, totEps(n), n.seen_at ? n.seen_at.slice(0, 10) : "", n2(avgOf(n)), n2(n.global), ...crit.map(c => n2(n.crit?.[c[0]])), (n.drama?.genres || []).join(", "), (n.drama?.platforms || []).join(", "), (n.extra?.rewatches || []).length || ""]);
   download(`watch-and-note-${today()}.csv`, "\ufeff" + [head, ...rows].map(r => r.map(q).join(";")).join("\r\n"), "text/csv");
 }
 // Restaurer une sauvegarde JSON : les dramas du fichier remplacent ceux du même titre dans ta liste.
@@ -1473,7 +1531,7 @@ $("recOpen").addEventListener("click", () => { $("recMsg").className = "hint"; $
 })();
 let busy = false;   // pendant une création ou une récupération de compte, on ne réagit pas aux changements de session
 $("startBtn").addEventListener("click", async () => {
-  if (S.user && S.loaded) { location.hash = "classement"; return; }
+  if (S.user && S.loaded) { if (!S.profile?.consent_at) { showOnboard(); return; } location.hash = "classement"; return; }
   const b = $("startBtn"), m = $("loginMsg"); b.disabled = true; m.textContent = "Création de ton compte…"; m.className = "hint";
   busy = true;
   try {
@@ -1517,9 +1575,10 @@ function showKey(key, then) {
 function unboot() { document.documentElement.classList.remove("booting"); }
 function showOnboard() {
   unboot(); const o = $("onboard"); o.hidden = false; $("landing").hidden = true; $("app").hidden = true;
-  o.innerHTML = `<form class="card" id="obF"><h2>Bienvenue !</h2><label for="obName"><b>Ton prénom</b> (c'est ce que verront tes ami·es)</label><input id="obName" class="search" maxlength="40" value="${esc(S.profile?.name)}" autocomplete="given-name"><label class="ok"><input type="checkbox" id="obOk"><span>J'ai lu la <a href="/confidentialite.html" target="_blank">politique de confidentialité</a> et j'accepte que mes notes soient enregistrées pour faire marcher l'appli.</span></label><p class="hint bad" id="obMsg" role="status"></p><button class="btn" style="width:100%">C'est parti</button></form><form class="card" id="obRec" novalidate><details><summary><b>J'ai déjà un compte (clé de récupération)</b></summary><label for="obKey" class="hint">Ta clé, par exemple K7PQ-2MXA-9RTB-HW4C</label><div class="row"><input id="obKey" class="search" style="flex:1;min-width:0;margin:0" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn small">Retrouver</button></div><p class="hint" id="obKeyMsg" role="status"></p></details></form>`;
+  o.innerHTML = `<button type="button" class="btn link obBack" id="obBack">← Retour à l'accueil</button><form class="card" id="obF"><h2>Bienvenue !</h2><label for="obName"><b>Ton prénom</b> (c'est ce que verront tes ami·es)</label><input id="obName" class="search" maxlength="40" value="${esc(S.profile?.name)}" autocomplete="given-name"><label class="ok"><input type="checkbox" id="obOk"><span>J'ai lu la <a href="/confidentialite.html" target="_blank">politique de confidentialité</a> et j'accepte que mes notes soient enregistrées pour faire marcher l'appli.</span></label><p class="hint bad" id="obMsg" role="status"></p><button class="btn" style="width:100%">C'est parti</button></form><form class="card" id="obRec" novalidate><details><summary><b>J'ai déjà un compte (clé de récupération)</b></summary><label for="obKey" class="hint">Ta clé, par exemple K7PQ-2MXA-9RTB-HW4C</label><div class="row"><input id="obKey" class="search" style="flex:1;min-width:0;margin:0" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn small">Retrouver</button></div><p class="hint" id="obKeyMsg" role="status"></p></details></form>`;
   const sn = store.get("dn-pending-name"); if (sn && store.get("dn-pending-code")) $("obF").querySelector("h2").insertAdjacentHTML("afterend", `<p class="hint">Tu vas rejoindre le salon « ${esc(sn)} ».</p>`);
   $("obRec").addEventListener("submit", e => recoverFrom(e, "obKey", "obKeyMsg"));
+  $("obBack").onclick = () => { o.hidden = true; $("landing").hidden = false; const b = $("startBtn"), m = $("loginMsg"); b.disabled = false; m.textContent = "Ni e-mail ni mot de passe. Ton prénom suffit."; m.className = ""; scrollTo(0, 0); };
   if (secureOn()) $("obRec").insertAdjacentHTML("afterend", signInOptions());
   $("obF").addEventListener("submit", async e => {
     e.preventDefault(); const n = $("obName").value.trim();
@@ -1570,6 +1629,9 @@ async function onUser(u, force) {
 // ---------- Sécuriser son compte (facultatif) : e-mail ou Google ----------
 // On le propose (c'est le moyen le plus sûr de retrouver son compte), sans jamais l'imposer : la clé suffit.
 const GICON = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"/></svg>`;
+// Plus › Critères en plus : replié par défaut pour garder la page courte.
+let xOpen = false;
+document.addEventListener("toggle", e => { if (e.target.id === "xDet") { xOpen = e.target.open; const s = e.target.querySelector("summary .hint"); if (s) s.textContent = s.textContent.replace(/toucher pour \S+/, "toucher pour " + (xOpen ? "replier" : "voir")); } }, true);
 function secureOn() { const m = API.authMethods(); return m.email || m.google; }
 function ident() { try { return API.identity(S.user); } catch { return { anon: true }; } }
 function secureBody(ctx) {

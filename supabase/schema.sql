@@ -901,3 +901,33 @@ create index if not exists recover_attempts_user_idx on public.recover_attempts(
 create index if not exists salons_owner_idx on public.salons(owner_id);
 
 create or replace function public.dn_version() returns integer language sql immutable set search_path = public as $$ select 10 $$;
+
+-- =====================================================================
+-- Version 11 (décembre 2026) : n'enregistrer que ce qui a changé dans une fiche.
+-- Deux téléphones sur le même compte ne s'écrasent plus : chaque critère, champ ou épisode modifié est fusionné.
+-- =====================================================================
+create or replace function public.patch_note(p_tmdb integer, p jsonb) returns public.notes
+language plpgsql security invoker set search_path = public as $$
+declare r public.notes;
+begin
+  update public.notes n set
+    crit    = case when p ? 'crit' then jsonb_strip_nulls(n.crit || (p->'crit')) else n.crit end,
+    drama   = case when p ? 'drama' then p->'drama' else n.drama end,
+    global  = case when p ? 'global' then (p->>'global')::numeric else n.global end,
+    status  = case when p ? 'status' then p->>'status' else n.status end,
+    ep      = case when p ? 'ep' then (p->>'ep')::integer else n.ep end,
+    seen_at = case when p ? 'seen_at' then (p->>'seen_at')::timestamptz else n.seen_at end,
+    extra   = case when p ? 'extra' then jsonb_strip_nulls(
+                (coalesce(n.extra, '{}'::jsonb) || ((p->'extra') - 'eps'))
+                || case when (p->'extra') ? 'eps'
+                        then jsonb_build_object('eps', coalesce(n.extra->'eps', '{}'::jsonb) || (p->'extra'->'eps'))
+                        else '{}'::jsonb end)
+              else n.extra end
+  where n.user_id = auth.uid() and n.tmdb_id = p_tmdb
+  returning * into r;
+  return r;
+end $$;
+revoke all on function public.patch_note(integer, jsonb) from public, anon;
+grant execute on function public.patch_note(integer, jsonb) to authenticated;
+
+create or replace function public.dn_version() returns integer language sql immutable set search_path = public as $$ select 11 $$;

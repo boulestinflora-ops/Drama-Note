@@ -24,7 +24,7 @@ async def main():
         ok("noté sur 1 critère" in await pg.text_content("#v-classement"), "classement : « noté sur 1 critère » signalé")
         # Sans réseau : la note reste, et part au retour de la connexion
         await pg.goto(U + "/?demo=1#liste"); await pg.wait_for_timeout(700)
-        await pg.evaluate("window.__save = DN_API.saveNote; DN_API.saveNote = async () => { throw new TypeError('Failed to fetch'); }; 0")
+        await pg.evaluate("window.__save = DN_API.saveNote; window.__patch = DN_API.patchNote; DN_API.saveNote = DN_API.patchNote = async () => { throw new TypeError('Failed to fetch'); }; 0")
         await pg.click("#v-liste .item"); await pg.wait_for_timeout(400)
         await pg.click("#fiche .crow:nth-child(3) [data-cv$=':6']"); await pg.wait_for_timeout(900)
         ok("Gardé sur ce téléphone" in (await pg.text_content("#fSave") or ""), "sans réseau : « gardé sur ce téléphone »")
@@ -32,7 +32,7 @@ async def main():
         crit_local = await pg.evaluate("Object.values(JSON.parse(localStorage.getItem('dn-unsent')||'{}')).map(x=>x.row.crit)")
         ok(any(c.get("romance") == 6 for c in crit_local), "note gardée dans le téléphone")
         await pg.click("#fiche [data-close]"); await pg.wait_for_timeout(300)
-        await pg.evaluate("DN_API.saveNote = window.__save; window.dispatchEvent(new Event('online')); 0"); await pg.wait_for_timeout(2000)
+        await pg.evaluate("DN_API.saveNote = window.__save; DN_API.patchNote = window.__patch; window.dispatchEvent(new Event('online')); 0"); await pg.wait_for_timeout(2000)
         srv = await pg.evaluate(ST + ".notes.find(n=>n.user_id===" + ST + ".session).crit")
         ok(srv.get("romance") == 6, f"retour du réseau : note envoyée ({srv})")
         ok(await pg.evaluate("Object.keys(JSON.parse(localStorage.getItem('dn-unsent')||'{}')).length") == 0, "plus rien en attente")

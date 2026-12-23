@@ -96,7 +96,7 @@
         published: S.published.filter(p => canSee(u, p)),
         guesses: S.guesses.filter(g => g.user_id === u || g.target_id === u),
         index: S.published.filter(p => shares(u, p.user_id)).map(p => ({ user_id: p.user_id, tmdb_id: p.tmdb_id, drama: p.drama, published_at: p.published_at })),
-        sharedTiers: (S.sharedTiers || []).filter(t => shares(u, t.user_id)).map(t => t.user_id === u ? t : { ...t, tiers: Object.fromEntries(Object.entries(t.tiers || {}).filter(([k]) => canSee(u, { user_id: t.user_id, tmdb_id: Number(k) }))) }), version: ({ "1": 1, "2": 2, "3": 3 })[localStorage.getItem("dn-demo-base")] || 10, progress: (S.progress || []).filter(r => r.user_id === u || S.members.some(m => m.user_id === r.user_id && S.members.some(x => x.salon_id === m.salon_id && x.user_id === u))), myCode: myCode(u), votes: (S.votes || []).filter(v => mySalons(u).includes(v.salon_id)),
+        sharedTiers: (S.sharedTiers || []).filter(t => shares(u, t.user_id)).map(t => t.user_id === u ? t : { ...t, tiers: Object.fromEntries(Object.entries(t.tiers || {}).filter(([k]) => canSee(u, { user_id: t.user_id, tmdb_id: Number(k) }))) }), version: ({ "1": 1, "2": 2, "3": 3 })[localStorage.getItem("dn-demo-base")] || 11, progress: (S.progress || []).filter(r => r.user_id === u || S.members.some(m => m.user_id === r.user_id && S.members.some(x => x.salon_id === m.salon_id && x.user_id === u))), myCode: myCode(u), votes: (S.votes || []).filter(v => mySalons(u).includes(v.salon_id)),
       });
     },
     async saveProfile(patch) { need(); flaky(); S.profiles[me()] = { ...S.profiles[me()], ...patch, id: me() }; save(); return wait(S.profiles[me()]); },
@@ -168,6 +168,15 @@
     async signInEmail(email) { const e = String(email).trim().toLowerCase(), id = Object.keys(S.users).find(k => S.users[k].linkedEmail === e); if (!id) throw new Error("Aucun compte n'est relié à cet e-mail. Utilise ta clé de récupération."); S.session = id; save(); setTimeout(() => authCb({ id }), 30); return wait(); },
     async signInGoogle() { const id = Object.keys(S.users).find(k => S.users[k].google); if (!id) throw new Error("Aucun compte n'est relié à ce compte Google."); S.session = id; save(); setTimeout(() => authCb({ id }), 30); return wait(); },
     async refreshUser() { return me() ? { id: me() } : null; },
+    async patchNote(id, p) {
+      need(); flaky(); const i = S.notes.findIndex(n => n.user_id === me() && n.tmdb_id === id); if (i < 0) return wait(null);
+      const n = structuredClone(S.notes[i]), strip = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null));
+      if (p.global != null && (p.global < 0 || p.global > 10)) throw new Error("Note hors de 0 à 10.");
+      if (p.crit) n.crit = strip({ ...n.crit, ...p.crit });
+      for (const k of ["drama", "global", "status", "ep", "seen_at"]) if (k in p) n[k] = p[k];
+      if (p.extra) { const { eps, ...rest } = p.extra; n.extra = strip({ ...(n.extra || {}), ...rest }); if (eps) n.extra.eps = strip({ ...(S.notes[i].extra?.eps || {}), ...eps }); }
+      n.updated_at = now(); S.notes[i] = n; save(); return wait(n);
+    },
     async markOpen() { return wait(); },
     async checkSalon(c) { need(); const s = S.salons.find(x => x.invite_code === String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "")); return wait(s ? s.name : null); },
     async logError(e) { S.errors = [...(S.errors || []), { ...e, at: now() }].slice(-50); save(); },

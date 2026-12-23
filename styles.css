@@ -573,3 +573,11 @@ html.booting #bootScr span { font-size: 15px; opacity: .85; animation: bootp 1.2
 #salonPick { position: relative; }
 #salonPick::before { content: ""; position: absolute; inset: -11px -6px; }
 .sronly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Plus : critères en plus repliables ; retour depuis « Bienvenue ! » */
+.xdet > summary { list-style: none; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.xdet > summary::-webkit-details-marker { display: none; }
+.xdet > summary h3 { margin: 0; }
+.xdet > summary h3::after { content: " ▾"; font-size: .8em; }
+.xdet[open] > summary h3::after { content: " ▴"; }
+.obBack { display: block; color: #fff; margin: 0 auto 10px; min-height: 44px; }

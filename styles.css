@@ -143,6 +143,7 @@ dialog::backdrop{background:#1c0b10aa}
 /* ----- page d'accueil ----- */
 @font-face{font-family:"Archivo Black";src:url(/fonts/archivo-black.woff2) format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:"Black Han Sans";src:url(/fonts/black-han-sans-korean.woff2) format("woff2");font-weight:400;font-display:swap;unicode-range:U+1100-11FF,U+3130-318F,U+AC00-D7AF}
+@font-face{font-family:"Black Han Sans";src:url(/fonts/black-han-sans-ko-mini.woff2) format("woff2");font-weight:400;font-display:swap;unicode-range:U+B178,U+B4DC,U+B77C,U+B9C8,U+C564,U+C6CC,U+CE58,U+D2B8}
 #landing button:focus-visible,#landing a:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #landing #loginMsg{font-size:14px;color:#ffd6de}
 #landing #loginMsg.bad{color:#fff;background:#0005;padding:4px 10px;border-radius:8px;font-weight:700}

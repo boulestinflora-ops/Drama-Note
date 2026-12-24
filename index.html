@@ -3,20 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Watch &amp; Note · Note tes dramas et tes séries, seul·e ou entre ami·es</title>
-<meta name="description" content="Note tes K-dramas critère par critère, suis tes épisodes et joue entre ami·es : paris sur la note de l'autre, cartes à retourner, classement commun. Gratuit, sans e-mail.">
+<title>Watch &amp; Note · Appli pour noter tes dramas, animés et séries</title>
+<meta name="description" content="Note tes K-dramas, animés et séries critère par critère, suis tes épisodes et compare tes notes avec tes ami·es. Gratuit, sans pub, sans e-mail.">
 <meta name="theme-color" content="#d4224c">
-<link rel="canonical" href="/">
+<link rel="canonical" href="https://drama-note.vercel.app/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Watch &amp; Note · Regarde. Note. Garde-le pour toi… ou révèle-le.">
-<meta property="og:description" content="Note en secret, parie sur la note de ton ami·e, retourne la carte. Le classement de K-dramas à partager.">
-<meta property="og:image" content="/icons/og.png">
+<meta property="og:site_name" content="Watch &amp; Note">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:url" content="https://drama-note.vercel.app/">
+<meta property="og:title" content="Watch &amp; Note · Note tes dramas, animés et séries">
+<meta property="og:description" content="Note critère par critère, garde tes notes secrètes ou parie sur celles de tes ami·es. Gratuit, sans e-mail.">
+<meta property="og:image" content="https://drama-note.vercel.app/icons/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Watch &amp; Note, l'appli pour noter tes dramas, animés et séries">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/fonts/black-han-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/black-han-sans-ko-mini.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/gothic-a1-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
 <script src="/js/early.js"></script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebApplication", "@id": "https://drama-note.vercel.app/#app", "name": "Watch & Note", "url": "https://drama-note.vercel.app/", "applicationCategory": "EntertainmentApplication", "operatingSystem": "Web, Android, iOS", "inLanguage": "fr", "description": "Appli pour noter ses K-dramas, animés et séries critère par critère, suivre ses épisodes et comparer ses notes entre ami·es.", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "image": "https://drama-note.vercel.app/icons/og.png", "publisher": {"@id": "https://drama-note.vercel.app/#org"}}, {"@type": "Organization", "@id": "https://drama-note.vercel.app/#org", "name": "Watch & Note", "url": "https://drama-note.vercel.app/", "logo": "https://drama-note.vercel.app/icons/apple-touch-icon.png"}, {"@type": "WebSite", "@id": "https://drama-note.vercel.app/#site", "name": "Watch & Note", "url": "https://drama-note.vercel.app/", "inLanguage": "fr", "publisher": {"@id": "https://drama-note.vercel.app/#org"}}, {"@type": "FAQPage", "@id": "https://drama-note.vercel.app/#faq", "mainEntity": [{"@type": "Question", "name": "C'est vraiment gratuit ?", "acceptedAnswer": {"@type": "Answer", "text": "Oui. Pas de pub, pas d'abonnement."}}, {"@type": "Question", "name": "Mes ami·es voient mes notes ?", "acceptedAnswer": {"@type": "Answer", "text": "Seulement celles que tu choisis de mettre en commun. Les autres restent secrètes."}}, {"@type": "Question", "name": "Pourquoi pas d'e-mail ?", "acceptedAnswer": {"@type": "Answer", "text": "Pour que ce soit simple. À la place, tu reçois une clé de récupération pour retrouver ton compte sur un autre téléphone."}}, {"@type": "Question", "name": "Je peux noter des animés et des séries ?", "acceptedAnswer": {"@type": "Answer", "text": "Oui. L'appli a trois univers : dramas, animés et séries. Chacun a ses propres critères, sa liste et son classement."}}, {"@type": "Question", "name": "Comment se calcule la note ?", "acceptedAnswer": {"@type": "Answer", "text": "Ta note est la moyenne des critères que tu as remplis, de 1 à 10. Ta note perso sert de repère, elle ne compte pas dans la moyenne."}}]}]}</script>
 </head>
 <body>
 <a class="skip" href="#main">Aller au contenu</a>
@@ -33,7 +43,7 @@
 </header>
 <div class="wrap" style="position: relative; padding-top: clamp(16px, 4vw, 56px)">
 <div style="max-width: 760px; display: flex; flex-direction: column; gap: 18px">
-<h1 style="margin: 0; font-family: 'Black Han Sans', 'Archivo Black', sans-serif; font-weight: 400; font-size: clamp(36px, 5vw, 64px); line-height: 1.05">Regarde. Note.<br><span style="color: #f2c45a">Garde‑le pour toi… ou révèle‑le.</span></h1>
+<h1 style="margin: 0; font-family: 'Black Han Sans', 'Archivo Black', sans-serif; font-weight: 400; font-size: clamp(36px, 5vw, 64px); line-height: 1.05"><span style="display: block; margin-bottom: 12px; font-family: 'Gothic A1', system-ui, sans-serif; font-weight: 800; font-size: clamp(14px, 1.3vw, 16px); letter-spacing: .04em; text-transform: uppercase; color: #ffe3e9">L'appli pour noter tes dramas, animés et séries</span>Regarde. Note.<br><span style="color: #f2c45a">Garde‑le pour toi… ou révèle‑le.</span></h1>
 <p style="margin: 0; font-size: clamp(17px, 1.6vw, 20px); font-weight: 800; line-height: 1.35">Parce que chaque fan de dramas mérite un vrai suivi.</p>
 <p style="margin: 0; font-size: clamp(16px, 1.3vw, 18px); color: #ffe3e9">Note tes dramas, garde tes notes pour toi ou compare‑les avec tes ami·es.</p>
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; margin-top: 8px">
@@ -170,9 +180,11 @@
 <div class="wrap" style="display: flex; flex-direction: column; gap: 22px">
 <h2 style="margin: 0; font-family: 'Black Han Sans', 'Archivo Black'; font-weight: 400; font-size: clamp(26px, 2.6vw, 34px)">Questions rapides</h2>
 <div class="faq">
-<div style="background: #fff; border-radius: 18px; padding: 20px 22px"><b>C'est vraiment gratuit ?</b><p style="margin: 6px 0 0; color: #5f4650">Oui. Pas de pub, pas d'abonnement.</p></div>
-<div style="background: #fff; border-radius: 18px; padding: 20px 22px"><b>Mes ami·es voient mes notes ?</b><p style="margin: 6px 0 0; color: #5f4650">Seulement celles que tu choisis de mettre en commun. Les autres restent secrètes.</p></div>
-<div style="background: #fff; border-radius: 18px; padding: 20px 22px"><b>Pourquoi pas d'e-mail ?</b><p style="margin: 6px 0 0; color: #5f4650">Pour que ce soit simple. À la place, tu reçois une clé de récupération pour retrouver ton compte sur un autre téléphone.</p></div>
+<div style="background: #fff; border-radius: 18px; padding: 20px 22px"><h3 style="margin: 0; font-size: 17px; font-weight: 800">C'est vraiment gratuit ?</h3><p style="margin: 6px 0 0; color: #5f4650">Oui. Pas de pub, pas d'abonnement.</p></div>
+<div style="background: #fff; border-radius: 18px; padding: 20px 22px"><h3 style="margin: 0; font-size: 17px; font-weight: 800">Mes ami·es voient mes notes ?</h3><p style="margin: 6px 0 0; color: #5f4650">Seulement celles que tu choisis de mettre en commun. Les autres restent secrètes.</p></div>
+<div style="background: #fff; border-radius: 18px; padding: 20px 22px"><h3 style="margin: 0; font-size: 17px; font-weight: 800">Pourquoi pas d'e-mail ?</h3><p style="margin: 6px 0 0; color: #5f4650">Pour que ce soit simple. À la place, tu reçois une clé de récupération pour retrouver ton compte sur un autre téléphone.</p></div>
+<div style="background: #fff; border-radius: 18px; padding: 20px 22px"><h3 style="margin: 0; font-size: 17px; font-weight: 800">Je peux noter des animés et des séries ?</h3><p style="margin: 6px 0 0; color: #5f4650">Oui. L'appli a trois univers : dramas, animés et séries. Chacun a ses propres critères, sa liste et son classement.</p></div>
+<div style="background: #fff; border-radius: 18px; padding: 20px 22px"><h3 style="margin: 0; font-size: 17px; font-weight: 800">Comment se calcule la note ?</h3><p style="margin: 6px 0 0; color: #5f4650">Ta note est la moyenne des critères que tu as remplis, de 1 à 10. Ta note perso sert de repère, elle ne compte pas dans la moyenne.</p></div>
 </div>
 </div>
 </section>
@@ -230,9 +242,9 @@
 <dialog id="askDlg" aria-labelledby="askT"><h2 id="askT"></h2><p id="askP"></p><div class="row end"><button type="button" class="btn ghost" id="askNo">Annuler</button><button type="button" class="btn" id="askYes">Confirmer</button></div></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toastMsg"></span><button type="button" id="toastAct" hidden></button></div>
 
-<script src="/js/config.js"></script>
-<script src="/js/calculs.js"></script>
-<script src="/js/cartes.js"></script>
-<script src="/js/boot.js"></script>
+<script src="/js/config.js" defer></script>
+<script src="/js/calculs.js" defer></script>
+<script src="/js/cartes.js" defer></script>
+<script src="/js/boot.js" defer></script>
 </body>
 </html>
